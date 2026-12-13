@@ -1,0 +1,245 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<title>Bagger-Simulator</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#14161a">
+<meta name="description" content="Bagger-Simulator in 3D: Mit dem 22-Tonnen-Kettenbagger Gräben ausheben, Kipper beladen und Gruben verfüllen – der Boden ist echt verformbar.">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=Barlow:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root {
+  color-scheme: dark;
+  --bg: #14161a; --panel: rgba(16, 18, 21, .88); --panel2: rgba(16, 18, 21, .66); --line: rgba(255, 255, 255, .11);
+  --ink: #f3efe4; --mute: #aaa89c; --yel: #f6b90a; --yel2: #ffd24a; --ok: #7bd46f; --warn: #ff6a3d; --blue: #58b4ff;
+  --disp: 'Barlow Condensed', 'Arial Narrow', 'Roboto Condensed', sans-serif; --body: 'Barlow', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --stripe: repeating-linear-gradient(-45deg, var(--yel) 0 9px, #17191c 9px 18px);
+}
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+html, body { margin: 0; height: 100%; background: var(--bg); color: var(--ink); font-family: var(--body); font-size: 15px; overflow: hidden; overscroll-behavior: none; }
+body { -webkit-user-select: none; user-select: none; touch-action: none; }
+[hidden] { display: none !important; }
+canvas#gl { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
+button { font: inherit; color: inherit; cursor: pointer; border: 0; background: none; padding: 0; }
+button:focus-visible { outline: 2px solid var(--yel2); outline-offset: 2px; }
+.disp { font-family: var(--disp); text-transform: uppercase; letter-spacing: .04em; }
+.stripe { height: 7px; background: var(--stripe); border-radius: 2px; }
+
+/* ---------- Menü ---------- */
+#menu { position: fixed; inset: 0; display: flex; background: linear-gradient(90deg, rgba(10, 11, 13, .9) 0, rgba(10, 11, 13, .62) 440px, rgba(10, 11, 13, 0) 760px); }
+#menu .col { width: min(440px, 100%); height: 100%; overflow-y: auto; padding: 26px 24px 28px; touch-action: pan-y; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: #444 transparent; }
+#menu h1 { font: 700 54px/0.92 var(--disp); text-transform: uppercase; letter-spacing: .02em; margin: 14px 0 6px; text-wrap: balance; }
+#menu h1 b { color: var(--yel); font-weight: 700; }
+.tag { color: var(--mute); font: 500 15px var(--disp); letter-spacing: .14em; text-transform: uppercase; }
+h2 { font: 600 15px var(--disp); letter-spacing: .16em; text-transform: uppercase; color: var(--mute); margin: 22px 0 8px; }
+.job { display: grid; grid-template-columns: 34px 1fr auto; gap: 2px 10px; align-items: center; width: 100%; text-align: left; padding: 9px 12px 9px 10px; margin-bottom: 6px; background: var(--panel2); border: 1px solid var(--line); border-left: 4px solid transparent; border-radius: 4px; transition: background .15s, border-color .15s; }
+.job:hover { background: rgba(40, 42, 46, .8); }
+.job.on { border-left-color: var(--yel); background: rgba(246, 185, 10, .13); border-color: rgba(246, 185, 10, .45); border-left-color: var(--yel); }
+.job .n { grid-row: span 2; font: 700 26px var(--disp); color: var(--yel); text-align: center; }
+.job .t { font: 600 19px/1.1 var(--disp); text-transform: uppercase; letter-spacing: .03em; }
+.job .s { grid-column: 2; color: var(--mute); font-size: 13px; line-height: 1.25; }
+.job .st { grid-row: span 2; grid-column: 3; grid-row-start: 1; text-align: right; font-size: 13px; color: var(--mute); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.stars { color: #55554e; letter-spacing: 1px; font-size: 15px; } .stars b { color: var(--yel); font-weight: 400; }
+#brief { color: #d9d6cb; line-height: 1.45; margin: 10px 2px 0; min-height: 4.3em; }
+.optrow { display: grid; grid-template-columns: 74px 1fr; align-items: center; gap: 10px; margin-bottom: 7px; }
+.optrow > span { color: var(--mute); font-size: 14px; }
+.seg { display: flex; border: 1px solid var(--line); border-radius: 4px; overflow: hidden; background: var(--panel2); }
+.seg button { flex: 1; padding: 8px 4px; font: 600 15px var(--disp); letter-spacing: .05em; text-transform: uppercase; color: #cfccc1; border-right: 1px solid var(--line); }
+.seg button:last-child { border-right: 0; }
+.seg button.on { background: var(--yel); color: #15130a; }
+.note { color: var(--mute); font-size: 13px; line-height: 1.4; margin: 2px 0 10px 84px; }
+.go { display: block; width: 100%; margin-top: 18px; padding: 14px; background: var(--yel); color: #15130a; font: 700 26px var(--disp); letter-spacing: .1em; text-transform: uppercase; border-radius: 4px; box-shadow: 0 6px 22px rgba(246, 185, 10, .25); transition: transform .1s, background .15s; }
+.go:hover { background: var(--yel2); } .go:active { transform: translateY(1px); }
+.ghost { display: block; width: 100%; margin-top: 8px; padding: 10px; border: 1px solid var(--line); border-radius: 4px; font: 600 16px var(--disp); letter-spacing: .1em; text-transform: uppercase; color: #dedbd0; background: var(--panel2); }
+.ghost:hover { border-color: rgba(255, 255, 255, .3); }
+.foot { color: #807e75; font-size: 12.5px; line-height: 1.45; margin-top: 16px; }
+#turn { display: none; margin-top: 12px; padding: 8px 10px; border: 1px dashed rgba(246, 185, 10, .5); border-radius: 4px; color: var(--yel2); font-size: 13.5px; }
+@media (orientation: portrait) and (max-width: 620px) { #turn { display: block; } }
+
+/* ---------- Anzeigen im Spiel ---------- */
+#hud { position: fixed; inset: 0; pointer-events: none; }
+#hud > * { pointer-events: auto; }
+#job { position: absolute; left: 14px; top: 14px; width: min(350px, calc(100vw - 210px)); background: var(--panel); border: 1px solid var(--line); border-radius: 4px; padding: 0 12px 10px; pointer-events: none; backdrop-filter: blur(6px); }
+#job .stripe { margin: 0 -12px 8px; border-radius: 3px 3px 0 0; height: 5px; }
+#jobT { font: 600 20px/1.1 var(--disp); text-transform: uppercase; letter-spacing: .03em; }
+#jobX { color: #d6d3c8; font-size: 13.5px; line-height: 1.35; margin-top: 4px; }
+.bar { height: 6px; background: rgba(255, 255, 255, .12); border-radius: 3px; overflow: hidden; margin-top: 8px; }
+.bar i { display: block; height: 100%; width: 0; background: var(--yel); border-radius: 3px; transition: width .3s; }
+#jobC { display: flex; justify-content: space-between; color: var(--mute); font-size: 12.5px; margin-top: 5px; font-variant-numeric: tabular-nums; }
+#btns { position: absolute; right: 12px; top: 12px; display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; max-width: 190px; }
+#btns button { min-width: 56px; height: 44px; padding: 0 9px; background: var(--panel); border: 1px solid var(--line); border-radius: 4px; font: 600 14px var(--disp); letter-spacing: .08em; text-transform: uppercase; backdrop-filter: blur(6px); }
+#btns button:hover { border-color: rgba(255, 255, 255, .35); }
+#btns button.on { background: var(--yel); color: #15130a; border-color: var(--yel); }
+#btns button small { display: block; font: 500 10px var(--body); color: var(--mute); letter-spacing: 0; text-transform: none; margin-top: -1px; }
+#btns button.on small { color: #4a3b06; }
+#toast { position: absolute; left: 50%; top: 16px; transform: translateX(-50%); max-width: min(480px, calc(100vw - 40px)); padding: 9px 16px; background: var(--panel); border: 1px solid var(--line); border-left: 4px solid var(--yel); border-radius: 4px; font-weight: 500; text-align: center; opacity: 0; transition: opacity .25s; pointer-events: none; backdrop-filter: blur(6px); }
+#toast.show { opacity: 1; } #toast.ok { border-left-color: var(--ok); } #toast.warn { border-left-color: var(--warn); }
+#cluster { position: absolute; left: 50%; bottom: 14px; transform: translateX(-50%); display: flex; gap: 6px; pointer-events: none; }
+.tile { width: 104px; background: var(--panel); border: 1px solid var(--line); border-radius: 4px; padding: 6px 9px 8px; backdrop-filter: blur(6px); }
+.tile label { display: block; font: 600 11.5px var(--disp); letter-spacing: .14em; text-transform: uppercase; color: var(--mute); }
+.tile b { display: block; font: 600 24px/1.05 var(--disp); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.tile b small { font: 500 13px var(--disp); color: var(--mute); margin-left: 2px; }
+.tile .bar { margin-top: 4px; height: 5px; } .tile .bar i { transition: width .12s; }
+.tile.good b { color: var(--ok); } .tile.bad b { color: var(--warn); }
+.stick { position: absolute; bottom: 30px; width: 128px; height: 128px; border-radius: 50%; background: radial-gradient(circle, rgba(30, 32, 36, .7) 0, rgba(16, 18, 21, .82) 70%); border: 1px solid rgba(255, 255, 255, .2); touch-action: none; }
+.stick::before, .stick::after { content: ''; position: absolute; background: rgba(255, 255, 255, .1); }
+.stick::before { left: 50%; top: 12px; bottom: 12px; width: 1px; } .stick::after { top: 50%; left: 12px; right: 12px; height: 1px; }
+.stick i, .trk i { position: absolute; left: 50%; top: 50%; width: 46px; height: 46px; margin: -23px 0 0 -23px; border-radius: 50%; background: radial-gradient(circle at 35% 30%, #4a4d52, #1b1d20 70%); border: 2px solid var(--yel); box-shadow: 0 3px 10px rgba(0, 0, 0, .5); pointer-events: none; z-index: 1; }
+.stick span { position: absolute; font: 600 11.5px var(--disp); letter-spacing: .06em; text-transform: uppercase; color: #dcd9ce; white-space: nowrap; text-shadow: 0 1px 3px #000, 0 0 8px #000; pointer-events: none; }
+.stick span kbd { font: 600 10.5px var(--body); color: #15130a; background: var(--yel); border-radius: 3px; padding: 0 4px; margin: 0 3px; text-shadow: none; }
+.stick .u { left: 50%; top: -19px; transform: translateX(-50%); } .stick .d { left: 50%; bottom: -19px; transform: translateX(-50%); }
+.stick .l { right: calc(100% + 6px); top: 50%; transform: translateY(-50%); text-align: right; } .stick .r { left: calc(100% + 6px); top: 50%; transform: translateY(-50%); }
+#joyL { left: 96px; } #joyR { right: 96px; }
+#joyL .l, #joyR .r { display: none; }
+#joyL .r { left: auto; right: -4px; top: auto; bottom: -19px; transform: none; display: none; }
+.stick .cap { left: 50%; top: 50%; transform: translate(-50%, -50%); opacity: .0; }
+.trk { position: absolute; bottom: 30px; width: 40px; height: 128px; border-radius: 20px; background: rgba(16, 18, 21, .82); border: 1px solid rgba(255, 255, 255, .2); touch-action: none; }
+.trk i { width: 34px; height: 34px; margin: -17px 0 0 -17px; }
+.trk span { position: absolute; left: 50%; top: -19px; transform: translateX(-50%); font: 600 11.5px var(--disp); letter-spacing: .06em; text-transform: uppercase; color: #dcd9ce; white-space: nowrap; text-shadow: 0 1px 3px #000, 0 0 8px #000; }
+.trk span.k { top: auto; bottom: -20px; }
+.trk kbd { font: 600 10.5px var(--body); color: #15130a; background: var(--yel); border-radius: 3px; padding: 0 4px; margin: 0 1px; text-shadow: none; }
+#trkL { left: 240px; } #trkR { right: 240px; }
+.sidelbl { position: absolute; bottom: 70px; font: 600 11.5px var(--disp); letter-spacing: .06em; text-transform: uppercase; color: #dcd9ce; text-shadow: 0 1px 3px #000, 0 0 8px #000; pointer-events: none; width: 78px; line-height: 1.25; }
+#lblL1 { left: 12px; text-align: right; } #lblL2 { left: 230px; display: none; } #lblR1 { right: 12px; } #lblR2 { right: 230px; display: none; }
+body.touch .stick kbd, body.touch .trk kbd, body.touch .sidelbl kbd { display: none; }
+.sidelbl kbd { font: 600 10.5px var(--body); color: #15130a; background: var(--yel); border-radius: 3px; padding: 0 4px; text-shadow: none; }
+@media (max-width: 1020px) { .tile { width: 86px; padding: 5px 7px 6px; } .tile b { font-size: 20px; } #trkL { left: 232px; } #trkR { right: 232px; } }
+@media (max-width: 900px) {
+  #cluster { bottom: auto; top: 14px; left: auto; right: 208px; transform: none; } .tile { width: 78px; } .tile b { font-size: 18px; } .tile label { font-size: 10.5px; letter-spacing: .08em; }
+  #job { width: min(300px, calc(100vw - 560px)); min-width: 200px; } #toast { top: 84px; }
+  .stick { width: 116px; height: 116px; bottom: 26px; } .trk { height: 116px; bottom: 26px; } #joyL { left: 88px; } #joyR { right: 88px; } #trkL { left: 216px; } #trkR { right: 216px; } .sidelbl { width: 74px; bottom: 62px; font-size: 10.5px; letter-spacing: .02em; } #lblL1 { left: 8px; } #lblR1 { right: 8px; }
+}
+@media (max-width: 760px) {
+  #cluster { top: auto; bottom: 166px; right: auto; left: 50%; transform: translateX(-50%); } #job { width: calc(100vw - 150px); min-width: 0; } #btns { max-width: 124px; } #btns button { min-width: 54px; height: 40px; } #toast { top: 150px; }
+  #joyL { left: 12px; } #joyR { right: 12px; } #trkL { left: 138px; } #trkR { right: 138px; } .sidelbl { display: none; }
+}
+@media (max-height: 430px) { #job .stripe { height: 3px; margin-bottom: 5px; } #jobX { display: none; } #jobT { font-size: 17px; } .stick, .trk { bottom: 22px; } #btns button { height: 38px; } }
+
+/* ---------- Fenster ---------- */
+.veil { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; background: rgba(8, 9, 10, .62); backdrop-filter: blur(5px); padding: 16px; z-index: 5; }
+.card { width: min(460px, 100%); max-height: 100%; overflow-y: auto; touch-action: pan-y; background: #181a1e; border: 1px solid var(--line); border-radius: 6px; padding: 0 22px 20px; box-shadow: 0 24px 80px rgba(0, 0, 0, .6); }
+.card .stripe { margin: 0 -22px 16px; border-radius: 5px 5px 0 0; }
+.card h3 { font: 700 34px/1 var(--disp); text-transform: uppercase; letter-spacing: .04em; margin: 0 0 4px; }
+.card p { color: #d3d0c5; line-height: 1.45; margin: 6px 0 12px; }
+.card .go { font-size: 21px; padding: 11px; margin-top: 12px; }
+#resStars { font-size: 44px; letter-spacing: 6px; color: #47473f; margin: 6px 0 8px; } #resStars b { color: var(--yel); font-weight: 400; text-shadow: 0 0 18px rgba(246, 185, 10, .5); }
+table.rows { width: 100%; border-collapse: collapse; margin: 4px 0 6px; } table.rows td { padding: 6px 0; border-top: 1px solid var(--line); font-variant-numeric: tabular-nums; } table.rows td:first-child { color: var(--mute); } table.rows td:last-child { text-align: right; font-weight: 500; }
+#help .card { width: min(700px, 100%); }
+.hgrid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 10px 20px; }
+.hgrid h4 { font: 600 16px var(--disp); letter-spacing: .12em; text-transform: uppercase; color: var(--yel); margin: 10px 0 4px; }
+.hgrid dl { margin: 0; display: grid; grid-template-columns: auto 1fr; gap: 4px 10px; font-size: 14px; } .hgrid dt { font-weight: 600; white-space: nowrap; } .hgrid dd { margin: 0; color: #d3d0c5; }
+#loader { position: fixed; inset: 0; background: var(--bg); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px; z-index: 9; transition: opacity .5s; }
+#loader.out { opacity: 0; pointer-events: none; }
+#loader .disp { font-size: 30px; font-weight: 700; } #loader .disp b { color: var(--yel); }
+#loader .stripe { width: min(300px, 70vw); background-size: 200% 100%; animation: run 1.1s linear infinite; }
+@keyframes run { to { background-position: 51px 0; } }
+#loadT { color: var(--mute); }
+#err { position: fixed; left: 12px; right: 12px; bottom: 12px; z-index: 20; background: #3a1410; border: 1px solid #a33; color: #ffd9d0; padding: 10px 14px; border-radius: 4px; font-size: 13.5px; -webkit-user-select: text; user-select: text; }
+@media (prefers-reduced-motion: reduce) { #loader .stripe { animation: none; } .bar i, #toast { transition: none; } }
+</style>
+</head>
+<body>
+<canvas id="gl"></canvas>
+
+<div id="hud" hidden>
+  <div id="job"><div class="stripe"></div><div id="jobT"></div><div id="jobX"></div><div class="bar"><i id="jobB"></i></div><div id="jobC"><span id="jobTime"></span><span id="jobGoal"></span></div></div>
+  <div id="toast"></div>
+  <div id="btns">
+    <button id="bCam" type="button">Kamera<small id="bCamS">Außen</small></button>
+    <button id="bHorn" type="button">Hupe</button>
+    <button id="bTruck" type="button" hidden>Laster</button>
+    <button id="bLight" type="button">Licht</button>
+    <button id="bSnd" type="button">Ton</button>
+    <button id="bPause" type="button">Pause</button>
+  </div>
+  <div id="cluster">
+    <div class="tile"><label>Drehzahl</label><b><span id="cRpm">950</span><small>U/min</small></b><div class="bar"><i id="cLoadB"></i></div></div>
+    <div class="tile" id="tFill"><label>Löffel</label><b><span id="cFill">0,0</span><small>m³</small></b><div class="bar"><i id="cFillB"></i></div></div>
+    <div class="tile" id="tTip"><label>Spitze</label><b><span id="cTip">0,00</span><small>m</small></b><div class="bar" style="background:none"><i id="cTipB" style="background:none"></i></div></div>
+    <div class="tile" id="tTruck" hidden><label>Laster</label><b><span id="cTruck">0,0</span><small>/ 7 m³</small></b><div class="bar"><i id="cTruckB"></i></div></div>
+  </div>
+  <div class="sidelbl" id="lblL1">Schwenken<br>◀ <kbd>A</kbd> <kbd>D</kbd> ▶</div>
+  <div class="stick" id="joyL"><i></i><span class="u">Stiel aus <kbd>W</kbd></span><span class="d">Stiel ran <kbd>S</kbd></span></div>
+  <div class="trk" id="trkL"><i></i><span>Kette L</span><span class="k"><kbd>T</kbd><kbd>G</kbd></span></div>
+  <div class="trk" id="trkR"><i></i><span>Kette R</span><span class="k"><kbd id="kY">Z</kbd><kbd>H</kbd></span></div>
+  <div class="stick" id="joyR"><i></i><span class="u" id="lblBoomU">Senken <kbd>↑</kbd></span><span class="d" id="lblBoomD">Heben <kbd>↓</kbd></span></div>
+  <div class="sidelbl" id="lblR1">Löffel<br>◀ zu <kbd>←</kbd><br>auf ▶ <kbd>→</kbd></div>
+</div>
+
+<div id="menu" hidden>
+  <div class="col">
+    <div class="stripe" style="width:120px"></div>
+    <h1>Bagger-<br><b>Simulator</b></h1>
+    <div class="tag">Kompass K 220 LC · 22 Tonnen · 1,2 m³ Löffel</div>
+    <h2>Auftrag wählen</h2>
+    <div id="jobs"></div>
+    <p id="brief"></p>
+    <h2>Einstellungen</h2>
+    <div class="optrow"><span>Licht</span><div class="seg" id="oSky"><button type="button" data-v="tag">Vormittag</button><button type="button" data-v="abend">Abend</button><button type="button" data-v="wolkig">Bedeckt</button></div></div>
+    <div class="optrow"><span>Hebel</span><div class="seg" id="oCtl"><button type="button" data-v="0">Wie echt</button><button type="button" data-v="1">Einfach</button></div></div>
+    <div class="note" id="ctlNote"></div>
+    <div class="optrow"><span>Grafik</span><div class="seg" id="oQ"><button type="button" data-v="auto">Auto</button><button type="button" data-v="0">Sparsam</button><button type="button" data-v="1">Mittel</button><button type="button" data-v="2">Hoch</button></div></div>
+    <button class="go" id="bStart" type="button">Einsteigen</button>
+    <button class="ghost" id="bHelp" type="button">Steuerung ansehen</button>
+    <div id="turn">Tipp: Halte das Handy quer, dann hast du mehr Platz für die Hebel.</div>
+    <div class="foot">Tastatur, Gamepad oder Touch. Der Boden ist echt verformbar: Was du aushebst, fehlt im Gelände und liegt danach im Löffel, auf dem Haufen oder im Laster.</div>
+  </div>
+</div>
+
+<div id="pause" class="veil" hidden><div class="card"><div class="stripe"></div>
+  <h3>Pause</h3><p id="pauseX">Der Motor läuft im Leerlauf.</p>
+  <button class="go" id="pGo" type="button">Weiter</button>
+  <button class="ghost" id="pRestart" type="button">Auftrag neu starten</button>
+  <button class="ghost" id="pHelp" type="button">Steuerung ansehen</button>
+  <button class="ghost" id="pEnd" type="button">Zum Menü</button>
+</div></div>
+
+<div id="result" class="veil" hidden><div class="card"><div class="stripe"></div>
+  <h3 id="resT">Auftrag erledigt</h3><div id="resStars"></div>
+  <table class="rows" id="resRows"></table><p id="resX"></p>
+  <button class="go" id="rNext" type="button">Nächster Auftrag</button>
+  <button class="ghost" id="rAgain" type="button">Nochmal</button>
+  <button class="ghost" id="rMenu" type="button">Zum Menü</button>
+</div></div>
+
+<div id="help" class="veil" hidden><div class="card"><div class="stripe"></div>
+  <h3>Steuerung</h3><p>Ein Bagger hat zwei Hebel für den Arm und zwei für die Ketten. Die Belegung ist wie im echten Bagger (ISO).</p>
+  <div class="hgrid">
+    <div><h4>Linker Hebel</h4><dl><dt>W / S</dt><dd>Stiel ausfahren / heranziehen</dd><dt>A / D</dt><dd>Oberwagen links / rechts schwenken</dd></dl></div>
+    <div><h4>Rechter Hebel</h4><dl><dt id="hBoom">↑ / ↓</dt><dd id="hBoomX">Ausleger senken / heben</dd><dt>← / →</dt><dd>Löffel schließen / öffnen</dd></dl></div>
+    <div><h4>Ketten</h4><dl><dt>T / G</dt><dd>linke Kette vor / zurück</dd><dt><span id="hY">Z</span> / H</dt><dd>rechte Kette vor / zurück</dd></dl></div>
+    <div><h4>Sonst</h4><dl><dt>Umschalt</dt><dd>halten = feinfühlig</dd><dt>Leertaste</dt><dd>Hupe (Laster abfahren)</dd><dt>C</dt><dd>Kamera wechseln</dd><dt>L / M</dt><dd>Licht / Ton</dd><dt>P, Esc</dt><dd>Pause</dd><dt>R</dt><dd>Bagger zurücksetzen</dd></dl></div>
+    <div><h4>Gamepad</h4><dl><dt>Sticks</dt><dd>wie die beiden Hebel</dd><dt>LT / RT</dt><dd>Ketten vorwärts</dd><dt>LB / RB</dt><dd>Ketten rückwärts</dd><dt>A / Y</dt><dd>Hupe / Kamera</dd></dl></div>
+    <div><h4>Touch und Maus</h4><dl><dt>Hebel</dt><dd>die zwei runden Hebel ziehen</dd><dt>Schieber</dt><dd>linke und rechte Kette</dd><dt>Bild</dt><dd>ziehen = umsehen, Mausrad = Abstand</dd></dl></div>
+  </div>
+  <p style="margin-top:14px"><b>So gräbst du:</b> Löffel öffnen, Zähne in den Boden senken, Stiel heranziehen und dabei den Löffel schließen. Dann heben, schwenken, Löffel öffnen.</p>
+  <button class="go" id="hOk" type="button">Verstanden</button>
+</div></div>
+
+<div id="loader"><div class="disp">Bagger-<b>Simulator</b></div><div class="stripe"></div><div id="loadT">Baustelle wird eingerichtet …</div></div>
+<div id="err" hidden></div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>window.BG = window.BG || {};</script>
+<script src="js/util.js"></script>
+<script src="js/gfx.js"></script>
+<script src="js/post.js"></script>
+<script src="js/terrain.js"></script>
+<script src="js/machine-model.js"></script>
+<script src="js/machine.js"></script>
+<script src="js/fx.js"></script>
+<script src="js/truck.js"></script>
+<script src="js/world.js"></script>
+<script src="js/audio.js"></script>
+<script src="js/input.js"></script>
+<script src="js/missions.js"></script>
+<script src="js/main.js"></script>
+<script>if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(function () {});</script>
+</body>
+</html>
