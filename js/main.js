@@ -13,7 +13,8 @@
   const best = U.store.get('best', {});
   const LIST = BG.Missions.LIST, STEP = 1 / 60, CAMS = ['Außen', 'Kabine', 'Seite'];
   let renderer, scene, camera, post, T, W, M, K, fx, A, I, ctx, run = null;
-  let mode = 'boot', q = 1, skyP = null, camMode = 0, lights = false, used = false, resultT = -1, helpFrom = null;
+  const setMode = (v) => { mode = v; document.body.dataset.mode = v; };
+  let mode = 'boot', q = 1, S = null, hotT = 0, skyP = null, camMode = 0, lights = false, used = false, resultT = -1, helpFrom = null;
   const save = () => U.store.set('opt', opt);
 
   // ---------- Meldungen ----------
@@ -29,7 +30,7 @@
   function setQ(level) {
     q = level; const dpr = window.devicePixelRatio || 1;
     renderer.setPixelRatio(level <= 0 ? Math.min(dpr, 1) : level === 1 ? Math.min(dpr, 1.25) : Math.min(dpr, 1.5));
-    W.setQuality(level); post.configure(level, level >= 2 ? 4 : level === 1 ? 2 : 0); resize();
+    W.setQuality(level); T.setDetail(level); post.configure(level, level >= 2 ? 4 : level === 1 ? 2 : 0); resize();
   }
   function applyQ() { setQ(opt.q === 'auto' ? (matchMedia('(pointer: coarse)').matches ? 1 : 2) : +opt.q); slow = 0; settleT = 3; }
   let fAvg = 16, slow = 0, settleT = 3;
@@ -90,22 +91,22 @@
   function startGame() {
     A.start(); A.setOn(opt.sound); A.suspend(false);
     if (used) prepare(opt.job);
-    used = true; mode = 'play'; I.enabled = true;
+    used = true; setMode('play'); I.enabled = true;
     $('menu').hidden = true; $('pause').hidden = true; $('result').hidden = true; $('hud').hidden = false;
     setCam(camMode);
     say(run.def.brief.split('. ')[0] + '.', '');
   }
   function toMenu() {
-    mode = 'menu'; I.enabled = false; $('hud').hidden = true; $('pause').hidden = true; $('result').hidden = true; $('menu').hidden = false;
+    setMode('menu'); I.enabled = false; $('hud').hidden = true; $('pause').hidden = true; $('result').hidden = true; $('menu').hidden = false;
     A.suspend(true); M.model.glass.material.opacity = 0.38; prepare(opt.job); drawMenu();
   }
   function pause(on) {
     if (on && mode !== 'play') return; if (!on && mode !== 'pause') return;
-    mode = on ? 'pause' : 'play'; I.enabled = !on; $('pause').hidden = !on; A.suspend(on);
+    setMode(on ? 'pause' : 'play'); I.enabled = !on; $('pause').hidden = !on; A.suspend(on);
     if (on) $('pauseX').textContent = run.def.name + ' · ' + U.fmtTime(run.t) + ' · Der Motor läuft im Leerlauf.';
   }
   function showResult() {
-    const r = run.result, d = run.def; mode = 'result'; I.enabled = false;
+    const r = run.result, d = run.def; setMode('result'); I.enabled = false;
     $('resT').textContent = d.free ? 'Feierabend' : 'Auftrag erledigt';
     $('resStars').innerHTML = d.free ? '' : '<b>' + '★'.repeat(r.stars) + '</b>' + '★'.repeat(3 - r.stars);
     $('resRows').innerHTML = r.rows.map((x) => '<tr><td>' + U.esc(x[0]) + '</td><td>' + U.esc(x[1]) + '</td></tr>').join('');
@@ -152,11 +153,12 @@
   }
 
   // ---------- ein Rechenschritt ----------
-  const env = { T: null, fx: null, solid: null, catch: null, travelBlocked: null,
-    onHit() { A.clunk(); say('Angestoßen! Vorsicht mit dem Laster.', 'warn'); },
+  const env = { T: null, fx: null, catch: null, travelBlocked: null,
+    solid: null, lie: null, carry: null, solidDust: null,
+    onHit(v) { A.clunk(U.clamp((v || 0) / 4, 0.25, 1)); say('Angestoßen! Vorsicht mit ' + (S.name || 'dem Hindernis') + '.', 'warn'); },
     onLand(vol, metal) { if (thudT <= 0) { A.thud(vol, metal); thudT = 0.07; } } };
   function step(dt) {
-    M.step(dt, I.axes, env); K.update(dt, T); fx.update(dt, env); T.relax(2);
+    S.begin(); M.step(dt, I.axes, env); K.update(dt, T, S.gap); fx.update(dt, env); T.relax(T.passes);
     run.tick(dt);
     thudT -= dt; heelCool -= dt;
     heelT = M.heel > 0.7 ? heelT + dt : 0;
@@ -173,6 +175,7 @@
     perf(dt); I.update(dt);
     if (mode === 'play') { acc += dt; let n = 0; while (acc >= STEP && n < 4) { step(STEP); acc -= STEP; n++; } if (n === 4) acc = 0; }
     T.sync();
+    M.depth = M.tip.y - T.h0(M.tip.x, M.tip.z); M.model.drawScreen(M, dt, camMode === 1);
     updateCamera(dt);
     W.update(camera, M.x, M.z);
     BG.Gfx.u.uTime.value += dt;
@@ -196,16 +199,19 @@
     U.maxAniso = renderer.capabilities.getMaxAnisotropy();
     scene = new THREE.Scene(); camera = new THREE.PerspectiveCamera(50, innerWidth / innerHeight, 0.25, 3000);
     lt.textContent = 'Oberflächen werden gemalt …'; await tick();
+    await BG.Gfx.loadPhotos((p) => { lt.textContent = 'Fotos von Erde, Gras und Rinde werden geladen … ' + Math.round(p * 100) + ' %'; });
     BG.Gfx.initMaterials();
     fx = BG.FX.create(scene); T = BG.Terrain.create(scene);
     lt.textContent = 'Der Bagger wird zusammengebaut …'; await tick();
     M = BG.Machine.create(scene); K = BG.Truck.create(scene, fx);
     lt.textContent = 'Die Baustelle wird eingerichtet …'; await tick();
     W = BG.World.create(scene, renderer, T, fx);
+    S = BG.Solid.create(T, M, K, W);
     post = BG.Post.create(renderer);
     A = BG.Audio.create(); A.on = opt.sound; I = BG.Input.create(canvas); I.simple = !!opt.simple; I.enabled = false;
     I.bind({ joyL: $('joyL'), joyR: $('joyR'), trkL: $('trkL'), trkR: $('trkR') });
-    Object.assign(env, { T, fx, solid: K.solid, catch: K.catch, travelBlocked: (x, z) => W.blocked(x, z) || K.blocks(x, z, 2.3) });
+    Object.assign(env, { T, fx, solid: S.hit, lie: S.lie, carry: S.carry, solidDust: S.dust, catch: K.catch, travelBlocked: (x, z) => W.blocked(x, z) || K.blocks(x, z, 2.3) });
+    K.onHonk = (why) => { A.truckHorn(); say(why === 'over' ? 'Der Laster wartet: erst den Löffel von der Ladefläche wegheben.' : 'Der Laster kommt nicht vorbei. Bitte die Fahrspur freimachen.', 'warn'); };
     K.onLand = (vol, empty) => env.onLand(vol, empty);
     ctx = { T, M, K, W, fx, scene, say, chime: (g) => A.chime(g), device: () => I.device, keyY: () => I.keyY, onTruck: (e) => { if (e === 'arrive') A.brake(); } };
     applyQ(); applySky();
@@ -236,9 +242,9 @@
     addEventListener('resize', resize);
     document.addEventListener('visibilitychange', () => { if (document.hidden && mode === 'play') pause(true); });
     labels(); drawMenu();
-    mode = 'menu'; $('menu').hidden = false;
+    setMode('menu'); $('menu').hidden = false;
     try { if (window.claude && window.claude.hot && window.claude.hot.snapshot) window.claude.hot.snapshot(() => ({ job: opt.job })); } catch (e) { /* egal */ }
-    window.BGapp = { get M() { return M; }, get T() { return T; }, get K() { return K; }, get I() { return I; }, get run() { return run; }, get mode() { return mode; }, start: startGame, setCam, setQ, post, step };
+    window.BGapp = { get M() { return M; }, get T() { return T; }, get K() { return K; }, get I() { return I; }, get S() { return S; }, get W() { return W; }, fx, env, cam, get run() { return run; }, get mode() { return mode; }, start: startGame, setCam, setQ, post, step };
     last = performance.now(); requestAnimationFrame(frame);
     await tick(); $('loader').classList.add('out'); setTimeout(() => { $('loader').hidden = true; }, 700);
   }

@@ -2,32 +2,43 @@
 (function () {
   'use strict';
   const BG = window.BG, U = BG.U;
-  const N = 241, CS = 0.2, HALF = 24, A = CS * CS;
+  const { N, CS, HALF, A } = BG.Terrain;
   const idx = (v) => Math.round((v + HALF) / CS);
   // alle Gitterpunkte eines Rechtecks besuchen (ohne etwas zu verändern)
   function cells(x0, z0, x1, z1, fn) {
     const i0 = Math.max(1, idx(x0)), i1 = Math.min(N - 2, idx(x1)), j0 = Math.max(1, idx(z0)), j1 = Math.min(N - 2, idx(z1));
     for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) fn(j * N + i, -HALF + i * CS, -HALF + j * CS);
   }
-  const settle = (T, n) => { for (let i = 0; i < n; i++) T.relax(4); };
+  const settle = (T, n) => { for (let i = 0; i < n; i++) if (!T.relax(T.fine ? 8 : 5)) break; };
 
   // aufgesprühte Markierung mit Pflöcken; folgt dem Boden
   function marker(c, x0, z0, x1, z1, color) {
     const g = new THREE.Group(), pts = [], W = 0.035;
-    const seg = (ax, az, bx, bz) => { const n = Math.ceil(Math.hypot(bx - ax, bz - az) / 0.25), dx = (bx - ax) / n, dz = (bz - az) / n, l = Math.hypot(dx, dz), nx = (-dz / l) * W, nz = (dx / l) * W;
-      for (let i = 0; i < n; i++) { const x = ax + dx * i, z = az + dz * i; pts.push([x - nx, z - nz], [x + nx, z + nz], [x + dx - nx, z + dz - nz], [x + dx + nx, z + dz + nz]); } };
+    const seg = (ax, az, bx, bz) => { const n = Math.ceil(Math.hypot(bx - ax, bz - az) / 0.12), dx = (bx - ax) / n, dz = (bz - az) / n, l = Math.hypot(dx, dz), nx = (-dz / l) * W, nz = (dx / l) * W;
+      let w0 = 0.9;
+      for (let i = 0; i < n; i++) { const x = ax + dx * i, z = az + dz * i, w1 = 0.75 + U.hash2(i, pts.length) * 0.5; pts.push([x - nx * w0, z - nz * w0], [x + nx * w0, z + nz * w0], [x + dx - nx * w1, z + dz - nz * w1], [x + dx + nx * w1, z + dz + nz * w1]); w0 = w1; } };
     seg(x0, z0, x1, z0); seg(x1, z0, x1, z1); seg(x1, z1, x0, z1); seg(x0, z1, x0, z0);
     const pos = new Float32Array(pts.length * 3), ind = [];
     for (let q = 0; q < pts.length / 4; q++) ind.push(q * 4, q * 4 + 2, q * 4 + 1, q * 4 + 1, q * 4 + 2, q * 4 + 3);
     const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.BufferAttribute(pos, 3)); geo.setIndex(ind);
-    const line = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4, toneMapped: false, fog: true }));
-    line.frustumCulled = false; g.add(line);
+    const line = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ color: U.col(color).multiplyScalar(0.85), emissive: U.col(color), emissiveIntensity: 0.06, roughness: 0.95, vertexColors: true, transparent: true, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }));
+    line.frustumCulled = false; line.receiveShadow = true; g.add(line);
+    const nrm = new Float32Array(pts.length * 3); for (let i = 0; i < pts.length; i++) nrm[i * 3 + 1] = 1; geo.setAttribute('normal', new THREE.BufferAttribute(nrm, 3));
+    // gesprühte Farbe: mal dicker, mal dünner, am Rand auslaufend
+    const col = new Float32Array(pts.length * 4); for (let i = 0; i < pts.length; i++) { const v = 0.6 + 0.4 * U.noise2(pts[i][0] * 3.1, pts[i][1] * 3.1); col[i * 4] = col[i * 4 + 1] = col[i * 4 + 2] = 1; col[i * 4 + 3] = v; } geo.setAttribute('color', new THREE.BufferAttribute(col, 4));
     const wood = [], tape = [];
     for (const [x, z] of [[x0 - 0.3, z0 - 0.3], [x1 + 0.3, z0 - 0.3], [x1 + 0.3, z1 + 0.3], [x0 - 0.3, z1 + 0.3]]) { const y = c.T.h(x, z); wood.push(U.box(0.045, 0.95, 0.045, x, y + 0.4, z)); tape.push(U.box(0.05, 0.16, 0.05, x, y + 0.79, z)); }
     g.add(new THREE.Mesh(U.merge(wood), new THREE.MeshStandardMaterial({ color: U.col(0xb89a6a), roughness: 0.9 })), new THREE.Mesh(U.merge(tape), new THREE.MeshStandardMaterial({ color, roughness: 0.6 })));
     g.children.forEach((m) => { m.castShadow = m !== line; });
     c.scene.add(g);
-    const mk = { g, refresh() { for (let i = 0; i < pts.length; i++) { pos[i * 3] = pts[i][0]; pos[i * 3 + 1] = c.T.h(pts[i][0], pts[i][1]) + 0.03; pos[i * 3 + 2] = pts[i][1]; } geo.attributes.position.needsUpdate = true; },
+    // die Farbe ist auf den Boden gesprüht: wo gegraben oder zugeschüttet wird, ist sie weg
+    const mk = { g, refresh() {
+      for (let q = 0; q < pts.length; q += 4) {
+        let gone = false;
+        for (let i = q; i < q + 4; i++) { const p = pts[i], k = Math.round((p[1] + HALF) / CS) * N + Math.round((p[0] + HALF) / CS); for (const o of [0, 1, -1, N, -N]) if (c.T.orig[k + o] - c.T.base[k + o] > 0.05 || c.T.loose[k + o] > 0.1) gone = true; }
+        for (let i = q; i < q + 4; i++) { pos[i * 3] = pts[i][0]; pos[i * 3 + 1] = gone ? -90 : c.T.h(pts[i][0], pts[i][1]) + 0.02; pos[i * 3 + 2] = pts[i][1]; }
+      }
+      geo.attributes.position.needsUpdate = true; },
       dispose() { c.scene.remove(g); g.children.forEach((m) => { m.geometry.dispose(); m.material.dispose(); }); } };
     mk.refresh(); return mk;
   }
@@ -89,7 +100,8 @@
       tick(c, s, dt) {
         const K = c.K, F = BG.Truck.FULL;
         if (K.state === 'wait' && K.load >= F && !s.told) { s.told = true; c.say('Der Laster ist voll – hupen!', 'ok'); c.chime(true); }
-        if (s.next > 0 && (s.next -= dt) <= 0) { K.call(0.85, c.T.ROAD_Z); s.told = false; }
+        // der nächste kommt erst, wenn der volle Laster wirklich weg ist
+        if (s.next > 0) { s.next = Math.max(1e-3, s.next - dt); if (s.next <= 1e-3 && K.state === 'away') { s.next = 0; K.call(0.85, c.T.ROAD_Z); s.told = false; } }
         s.prog = U.clamp((s.sum + (K.state === 'wait' || K.state === 'in' ? Math.min(K.load, F) : 0)) / (this.trucks * F), 0, 1);
         s.title = 'Laster ' + Math.min(this.trucks, s.done + 1) + ' von ' + this.trucks + ': ' + (K.state === 'wait' ? m3(K.load) + ' von ' + m3(F) : K.state === 'in' ? 'fährt vor …' : 'fährt ab …');
         s.text = K.state === 'wait' && K.load >= F ? 'Voll! ' + keys(c, 'Leertaste = Hupe', 'A-Knopf = Hupe', 'Hupe antippen') : 'Erde vom Haufen auf die Ladefläche kippen.';

@@ -1,0 +1,4 @@
+Fotos und Pflanzen: Poly Haven (polyhaven.com), Lizenz CC0 (frei nutzbar, keine Nennung nötig).
+boden = dirt, lose = brown_mud_dry, wand = excavated_soil_wall, kies = gravel_floor_02, gras = leafy_grass,
+rinde = jacaranda_tree (Rinde), laub = tree_small_02, jacaranda_tree, island_tree_01, fir_tree_01, halme = grass_medium_01, grass_medium_02
+Farben angepasst, verkleinert und zu Bildtafeln zusammengestellt.

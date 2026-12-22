@@ -55,7 +55,7 @@
       'vec3 aces(vec3 c){ c *= uExp / 0.6; c = mat3(0.59719, 0.07600, 0.02840, 0.35458, 0.90834, 0.13383, 0.04823, 0.01566, 0.83777) * c; c = fit(c);\n' +
       '  return clamp(mat3(1.60475, -0.10208, -0.00327, -0.53108, 1.10813, -0.07276, -0.07367, -0.00605, 1.07602) * c, 0.0, 1.0); }\n' +
       'void main(){\n  vec3 col = texture2D(tScene, vUv).rgb;\n' +
-      '#ifdef AO\n  float ao = texture2D(tAO, vUv).r; col *= mix(1.0, mix(ao, 1.0, clamp(dot(col, vec3(0.3, 0.6, 0.1)) * 0.2, 0.0, 0.5)), uAO);\n#endif\n' +
+      '#ifdef AO\n  float ao = 0.26 + 0.74 * texture2D(tAO, vUv).r; col *= mix(1.0, mix(ao, 1.0, clamp(dot(col, vec3(0.3, 0.6, 0.1)) * 0.2, 0.0, 0.5)), uAO);\n#endif\n' +
       '  col += texture2D(tBloom, vUv).rgb * uBloom;\n' +
       '  vec2 q = vUv - 0.5; col *= 1.0 - uVig * smoothstep(0.3, 0.9, length(q * vec2(1.0, 0.8)) * 1.25);\n' +
       '  col = aces(col);\n' +

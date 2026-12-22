@@ -49,6 +49,31 @@
       o[0] = nx * l * 0.5 + 0.5; o[1] = ny * l * 0.5 + 0.5; o[2] = l * 0.5 + 0.5;
     });
   }
+  // ---------- Fotos (frei nutzbare CC0-Aufnahmen von Poly Haven, siehe tex/QUELLEN.txt) ----------
+  const PH = (G.ph = {});
+  G.loadPhotos = function (onStep) {
+    const list = [['boden', 1, [130, 105, 80]], ['boden_n', 0], ['lose', 1, [130, 104, 76]], ['lose_n', 0], ['wand', 1, [120, 92, 66]], ['wand_n', 0], ['kies', 1, [165, 162, 154]], ['kies_n', 0], ['gras', 1, [100, 103, 64]], ['gras_n', 0], ['rinde', 1, [105, 96, 85]], ['rinde_n', 0], ['laub', 1, [80, 96, 48]], ['halme', 1, [90, 100, 56]]];
+    let done = 0; const L = new THREE.TextureLoader();
+    return Promise.all(list.map(([k, srgb, c]) => new Promise((ok) => {
+      const fin = (t) => { t.wrapS = t.wrapT = k === 'laub' || k === 'halme' ? THREE.ClampToEdgeWrapping : THREE.RepeatWrapping; t.encoding = srgb ? THREE.sRGBEncoding : THREE.LinearEncoding; t.anisotropy = Math.min(U.maxAniso || 4, 8); PH[k] = t; if (onStep) onStep(++done / list.length); ok(); };
+      L.load('tex/' + k + '.webp', fin, undefined, () => {                                  // Bild fehlt: einfarbiger Ersatz, damit das Spiel trotzdem läuft
+        c = c || [128, 128, 255]; const d = new Uint8Array(16); for (let i = 0; i < 4; i++) d.set([c[0], c[1], c[2], 255], i * 4);
+        const t = new THREE.DataTexture(d, 2, 2, THREE.RGBAFormat); t.needsUpdate = true; fin(t);
+      });
+    })));
+  };
+  // unregelmäßiger Erdbrocken; n > 1 ergibt ein Häufchen aus mehreren Brocken
+  G.lumpGeo = function (n, seed) {
+    const list = [], r = U.rng(seed || 1);
+    for (let i = 0; i < n; i++) {
+      const g = new THREE.IcosahedronGeometry(1, 0), p = g.attributes.position, s = n > 1 ? 0.16 + 0.42 * Math.pow(r(), 2.2) : 1, o = r() * 50;
+      for (let v = 0; v < p.count; v++) { const x = p.getX(v), y = p.getY(v), z = p.getZ(v), k = 0.72 + 0.56 * U.noise2(x * 1.7 + o, y * 1.7 + z * 1.3 + o); p.setXYZ(v, x * k, y * k * 0.85, z * k); }
+      g.computeVertexNormals();
+      if (n > 1) { const a = r() * 6.283, e = Math.asin(r() * 2 - 1), d = 0.25 + r() * 1.15; U.xf(g, Math.cos(a) * Math.cos(e) * d, Math.sin(e) * d, Math.sin(a) * Math.cos(e) * d, r() * 6, r() * 6, 0, s, s, s); }
+      list.push(g);
+    }
+    return U.merge(list);
+  };
   const lazy = (k, fn) => () => TX[k] || (TX[k] = fn());
 
   // ---------- Boden ----------
@@ -59,24 +84,6 @@
     o[1] = 0.22 + clod(u, v) * 0.8;
     const w = worley(u, v, 44, 5); o[2] = U.smooth(0.34, 0.2, w[0]) * (w[1] > 0.62 ? 0.4 + w[1] * 0.6 : 0);
   }));
-  G.tSoilN = lazy('soilN', () => normalTex(512, (u, v) => clod(u, v) * 0.8 + tfbm(u, v, 64, 3, 2) * 0.5, 2.2));
-  const stone = (u, v) => { const w = worley(u, v, 46, 11); return [U.smooth(0.62, 0.18, w[0]), w[1]]; };
-  G.tGravel = lazy('gravel', () => dataTex(512, (u, v, o) => {
-    const s = stone(u, v), f = tfbm(u, v, 6, 4, 6), g = 0.25 + s[0] * (0.1 + 0.3 * s[1]) + (f - 0.5) * 0.14 + (tn(u * 256, v * 256, 256) - 0.5) * 0.07;
-    const warm = 0.9 + 0.2 * U.hash2(s[1] * 977, 3);
-    o[0] = g * 1.03 * warm; o[1] = g; o[2] = g * (1.96 - warm) * 0.95;
-  }, true));
-  G.tGravelN = lazy('gravelN', () => normalTex(512, (u, v) => { const s = stone(u, v); return s[0] * (0.5 + 0.5 * s[1]) + tn(u * 256, v * 256, 256) * 0.15; }, 2.6));
-  G.tGrass = lazy('grass', () => dataTex(512, (u, v, o) => {
-    const f = tfbm(u, v, 8, 4, 21), blade = tn(u * 256, v * 90 + f * 6, 256) * 0.55 + tn(u * 120 + 40, v * 256, 256) * 0.45, dry = U.smooth(0.55, 0.8, tfbm(u, v, 5, 3, 23));
-    const l = 0.17 + blade * 0.27 + (f - 0.5) * 0.18;
-    o[0] = l * (0.56 + dry * 0.5); o[1] = l * (1.0 + dry * 0.1); o[2] = l * (0.22 + dry * 0.12);
-  }, true));
-  // loser Erdhaufen (Löffel-Füllung, Ladefläche, fliegende Brocken)
-  G.tLoose = lazy('loose', () => dataTex(256, (u, v, o) => {
-    const c = clod(u, v), f = tfbm(u, v, 6, 4, 41), k = (0.62 + c * 0.42) * (0.78 + (tn(u * 128, v * 128, 128) - 0.5) * 0.5), m = U.clamp(0.3 + (f - 0.5) * 1.6, 0, 1);
-    o[0] = k * U.lerp(0.33, 0.5, m); o[1] = k * U.lerp(0.25, 0.36, m); o[2] = k * U.lerp(0.18, 0.22, m);
-  }, true));
   // Abnutzung für Lack und Stahl: R = Staubschleier, G = Rauheit, B = Kratzer
   G.tWear = lazy('wear', () => {
     const [c, g] = U.canvas(512, 512), r = U.rng(77), im = g.createImageData(512, 512), d = im.data;
@@ -90,6 +97,16 @@
       g.strokeStyle = 'rgba(' + (200 + r() * 40 | 0) + ',' + (210 + r() * 45 | 0) + ',255,' + (0.15 + r() * 0.4) + ')'; g.lineWidth = 0.6 + r() * 1.2;
       g.beginPath(); g.moveTo(x, y); g.lineTo(x + Math.cos(a) * l, y + Math.sin(a) * l); g.stroke();
     }
+    return U.tex(c, { repeat: true, linear: true });
+  });
+  // Gebrauchsspuren: R = feine Kratzer, G = Lackplatzer, B = Rost- und Schmutzflecken
+  G.tScr = lazy('scr', () => {
+    const S = 1024, [c, g] = U.canvas(S, S), r = U.rng(191), im = g.createImageData(S, S), d = im.data;
+    for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) { const u = x / S, v = y / S, q = (y * S + x) * 4; d[q] = 0; d[q + 1] = 60 * tfbm(u, v, 40, 2, 71); d[q + 2] = 255 * U.clamp((tfbm(u, v, 6, 5, 53) - 0.32) * 1.5, 0, 1); d[q + 3] = 255; }
+    g.putImageData(im, 0, 0); g.globalCompositeOperation = 'lighter';
+    const wrap = (x, y, m, f) => { for (const a of [-S, 0, S]) for (const b of [-S, 0, S]) if (x + a > -m && x + a < S + m && y + b > -m && y + b < S + m) f(x + a, y + b); };
+    for (let i = 0; i < 900; i++) { const x = r() * S, y = r() * S, a = (r() < 0.6 ? (r() - 0.5) * 0.7 : r() * 6.28), l = 12 + Math.pow(r(), 3) * 190, k = 0.2 + r() * 0.8, w = 0.6 + r() * 1.1, bx = (r() - 0.5) * 14; g.strokeStyle = 'rgba(255,0,0,' + k + ')'; g.lineWidth = w; wrap(x, y, 220, (px, py) => { g.beginPath(); g.moveTo(px, py); g.quadraticCurveTo(px + Math.cos(a) * l * 0.5 + bx, py + Math.sin(a) * l * 0.5 + bx, px + Math.cos(a) * l, py + Math.sin(a) * l); g.stroke(); }); }
+    for (let i = 0; i < 900; i++) { const x = r() * S, y = r() * S, R = 0.9 + Math.pow(r(), 5) * 8, n = 7 + (r() * 5 | 0), jit = []; for (let k = 0; k < n; k++) jit.push(0.5 + r() * 0.7); g.fillStyle = 'rgba(0,' + (150 + r() * 105 | 0) + ',0,1)'; wrap(x, y, 30, (px, py) => { g.beginPath(); jit.forEach((j, k) => { const a = (k / n) * 6.283; g.lineTo(px + Math.cos(a) * R * j * 1.3, py + Math.sin(a) * R * j); }); g.fill(); }); }
     return U.tex(c, { repeat: true, linear: true });
   });
   // weiche Scheibe für Staub
@@ -121,41 +138,6 @@
     t.encoding = THREE.sRGBEncoding; t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.anisotropy = U.maxAniso || 4; t.needsUpdate = true;
     return t;
   }
-  function leafBlobs(g, r, lobes, n, hue, sat, lo, hi, sz, cy) {
-    const list = [];
-    for (let i = 0; i < n; i++) {
-      const L = lobes[(r() * lobes.length) | 0], a = r() * 6.283, rad = Math.sqrt(r()) * L[2], x = L[0] + Math.cos(a) * rad, y = L[1] + Math.sin(a) * rad * 0.9;
-      list.push([U.clamp(0.5 - (y - cy) / 190 - (x - 128) / 420 + (r() - 0.5) * 0.5, 0, 1), x, y]);
-    }
-    list.sort((a, b) => a[0] - b[0]);
-    for (const [lit, x, y] of list) {
-      g.fillStyle = 'hsl(' + (hue + r() * 26 - lit * 14) + ',' + (sat + r() * 14) + '%,' + (lo + lit * (hi - lo)) + '%)';
-      g.beginPath(); g.ellipse(x, y, sz * (0.7 + r()), sz * (0.4 + r() * 0.5), r() * 3.14, 0, 6.283); g.fill();
-    }
-  }
-  G.tTree = lazy('tree', () => {
-    const [c, g] = U.canvas(512, 512), r = U.rng(31);
-    g.scale(2, 2); g.lineCap = 'round'; g.strokeStyle = '#2a2018';
-    g.lineWidth = 10; g.beginPath(); g.moveTo(128, 256); g.lineTo(127, 150); g.stroke();
-    for (const [x, y, w] of [[78, 96, 6], [176, 104, 6], [128, 70, 7], [100, 130, 4], [160, 134, 4]]) { g.lineWidth = w; g.beginPath(); g.moveTo(128, 168); g.quadraticCurveTo(128, 130, x, y); g.stroke(); }
-    leafBlobs(g, r, [[128, 88, 60], [80, 114, 44], [178, 116, 44], [110, 56, 38], [154, 60, 38], [128, 134, 50], [60, 140, 26], [196, 142, 26]], 9000, 82, 34, 6, 34, 2.3, 100);
-    return cut(c);
-  });
-  G.tBush = lazy('bush', () => {
-    const [c, g] = U.canvas(256, 128), r = U.rng(47);
-    leafBlobs(g, r, [[128, 86, 44], [70, 98, 30], [188, 96, 32], [110, 70, 30], [160, 72, 30]], 4200, 80, 32, 6, 32, 2.6, 86);
-    return cut(c);
-  });
-  G.tTuft = lazy('tuft', () => {
-    const [c, g] = U.canvas(128, 64), r = U.rng(61);
-    g.lineCap = 'round';
-    for (let i = 0; i < 150; i++) {
-      const x = 64 + (r() + r() + r() - 1.5) * 70, edge = Math.abs(x - 64) / 64, h = (14 + r() * 46) * (1 - 0.7 * edge * edge), lean = (r() - 0.5) * 30 + (x - 64) * 0.25;
-      g.strokeStyle = 'hsl(' + (62 + r() * 34) + ',' + (30 + r() * 22) + '%,' + (22 + r() * 24) + '%)'; g.lineWidth = 1.2 + r() * 1.4;
-      g.beginPath(); g.moveTo(x, 64); g.quadraticCurveTo(x + lean * 0.2, 64 - h * 0.6, x + lean, 64 - h); g.stroke();
-    }
-    return cut(c);
-  });
   // Drahtgitter für den Bauzaun
   G.tMesh = lazy('mesh', () => {
     const [c, g] = U.canvas(128, 128);
@@ -192,20 +174,41 @@
     M.glass = new THREE.MeshPhysicalMaterial({ color: U.col(0x1d2a2a), roughness: 0.07, metalness: 0, reflectivity: 0.3, transparent: true, opacity: 0.38, envMapIntensity: 1.5, depthWrite: false, side: THREE.DoubleSide });
     M.lamp = std({ vertexColors: false, color: 0xffffff, emissive: new THREE.Color(0xfff2d8), emissiveIntensity: 0, roughness: 0.2 });
     M.concrete = std({ roughness: 0.95, metalness: 0 });
-    M.soil = new THREE.MeshStandardMaterial({ map: G.tLoose(), normalMap: G.tSoilN(), normalScale: new THREE.Vector2(1.4, 1.4), roughness: 0.96, metalness: 0 });
-    for (const k of ['paint', 'matte', 'steel']) dust(M[k]);
+M.soil = new THREE.MeshStandardMaterial({ map: PH.lose, normalMap: PH.lose_n, normalScale: new THREE.Vector2(1.6, 1.6), roughness: 0.96, metalness: 0, color: new THREE.Color(0.82, 0.76, 0.7) });
+    M.clod = new THREE.MeshStandardMaterial({ map: PH.lose, roughness: 0.97, metalness: 0, color: new THREE.Color(0.92, 0.84, 0.76) });
+    M.bucket = std({ roughness: 0.6, metalness: 0.5, roughnessMap: wear });                 // Löffel: Farbe hinten, vorn blank geschliffen
+    M.edge = std({ roughness: 0.55, metalness: 0.75, roughnessMap: wear });                  // Zähne und Schneide
+    M.track = std({ roughness: 0.7, metalness: 0.6, roughnessMap: wear });                  // Kettenplatten
+    for (const k of ['paint', 'matte', 'steel', 'bucket', 'edge', 'track']) { dust(M[k], k); M[k].envMapIntensity = k === 'paint' ? 1.15 : 1.35; }
     return M;
   };
   // Staub: von unten nach oben abnehmend, gesteuert über die Welt-Höhe des Teils
-  function dust(mat) {
+  function dust(mat, kind) {
+    mat.customProgramCacheKey = () => 'staub-' + kind;
+    const code = {
+      // Lack: Kratzer, Platzer mit Rostrand, Schmutzläufer, ausgeblichen
+      paint: 'diffuseColor.rgb *= 0.9 + dn.r * 0.2; float st = texture2D(tScrU, vec2(wu.x * 0.9, wu.y * 0.07)).b; diffuseColor.rgb *= 1.0 - 0.3 * smoothstep(0.42, 0.8, st) * (1.0 - abs(wn.y));\n' +
+        'diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * 0.55 + vec3(0.12), sc.r * 0.45); roughnessFactor = mix(roughnessFactor, 0.85, sc.r * 0.6);\n' +
+        'float cl = texture2D(tScrU, wu * 0.13 + 0.41).b + 0.16 * smoothstep(1.6, 0.9, vDW.y), cp = sc.g * smoothstep(0.52, 0.8, cl), ch = smoothstep(0.42, 0.6, cp), rh = smoothstep(0.22, 0.42, cp); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.19, 0.075, 0.032), rh * 0.6); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.085, 0.06, 0.05), ch); roughnessFactor = mix(roughnessFactor, 0.93, rh);',
+      matte: 'diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * 1.5 + 0.02, sc.r * 0.5); diffuseColor.rgb *= 0.86 + dn.g * 0.3;',
+      steel: 'float ru = smoothstep(0.3, 0.75, sc.b * 0.8 + dn.r * 0.3); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.17, 0.08, 0.042) * (0.6 + dn.r * 0.8), ru * 0.8); roughnessFactor = mix(roughnessFactor, 0.95, ru); mR = ru;',
+      bucket: 'float bs = smoothstep(0.5, 1.15, vLP.x * 0.7 + sc.b * 0.55 + sc.r * 0.35 + (dn.r - 0.5) * 0.4); diffuseColor.rgb = mix(diffuseColor.rgb * (0.75 + dn.g * 0.5), vec3(0.36, 0.345, 0.32) * (0.7 + dn.r * 0.5) + sc.r * 0.12, bs); roughnessFactor = mix(0.82, 0.4 + dn.g * 0.2, bs);\n' +
+        'float ru = smoothstep(0.55, 0.85, sc.b + sc.g * 0.5) * (1.0 - bs * 0.75); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.18, 0.08, 0.04), ru * 0.75); mR = max(ru, 1.0 - bs) * 0.85; duA = 0.3 * smoothstep(0.35, 0.75, dn.r * 0.6 + sc.b * 0.5) - 0.12;',
+      edge: 'diffuseColor.rgb = diffuseColor.rgb * (0.75 + dn.r * 0.5) + sc.r * 0.1; roughnessFactor = 0.5 + dn.g * 0.25; duA = -0.25 + 0.35 * smoothstep(0.5, 0.8, dn.r);',
+      track: 'float tp = smoothstep(0.036, 0.045, position0.y); diffuseColor.rgb = mix(diffuseColor.rgb * (0.7 + dn.r * 0.6), vec3(0.4, 0.38, 0.35), tp * 0.75); roughnessFactor = mix(0.9, 0.42, tp); mR = 1.0 - tp; duA = mix(0.42, 0.0, tp) * smoothstep(0.25, 0.6, dn.r + sc.b * 0.3);',
+    }[kind];
     mat.onBeforeCompile = (sh) => {
-      sh.uniforms.tDustN = { value: G.tSoil() };
-      sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vDW;')
-        .replace('#include <begin_vertex>', '#include <begin_vertex>\n  vec4 dwp = vec4(position, 1.0);\n  #ifdef USE_INSTANCING\n  dwp = instanceMatrix * dwp;\n  #endif\n  vDW = (modelMatrix * dwp).xyz;');
-      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vDW; uniform sampler2D tDustN;')
+      sh.uniforms.tDustN = { value: G.tSoil() }; sh.uniforms.tScrU = { value: G.tScr() };
+      sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vDW, vLP, position0, vLN;')
+        .replace('#include <begin_vertex>', '#include <begin_vertex>\n  vec4 dwp = vec4(position, 1.0); position0 = position; vLN = normal;\n  #ifdef USE_INSTANCING\n  dwp = instanceMatrix * dwp;\n  #endif\n  vLP = ' + (kind === 'track' ? 'position' : 'dwp.xyz') + '; vDW = (modelMatrix * dwp).xyz;');
+      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vDW, vLP, position0, vLN; uniform sampler2D tDustN, tScrU; float mR;')
         .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n' +
-          '  { vec3 dn = texture2D(tDustN, vDW.xy * 0.37 + vDW.z * 0.21).rgb; float du = smoothstep(2.2, 0.15, vDW.y) * 0.5 + 0.04; du = clamp(du * (0.3 + dn.r * 1.1) + (dn.g - 0.5) * 0.14, 0.0, 0.8);\n' +
-          '    diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.2, 0.15, 0.1) * (0.75 + dn.r * 0.5), du); roughnessFactor = mix(roughnessFactor, 0.97, du); }');    };
+          '  { vec3 an = abs(vLN); vec2 wu = an.z > an.x && an.z > an.y ? vLP.xy + step(0.0, vLN.z) * vec2(0.37, 0.61) : an.x > an.y ? vLP.zy + 0.23 : vLP.xz + 0.71; mR = 0.0;\n' +
+          '    vec3 dn = texture2D(tDustN, wu * 0.41).rgb, sc = texture2D(tScrU, wu * 0.6).rgb, wn = inverseTransformDirection(normalize(vNormal), viewMatrix); float duA = 0.0;\n    ' + code + '\n' +
+          '    float du = smoothstep(2.2, 0.15, vDW.y) * 0.5 + 0.04 + 0.14 * max(wn.y, 0.0); du = clamp(du * (0.3 + dn.r * 1.1) + (dn.g - 0.5) * 0.14 + duA, 0.0, 0.88);\n' +
+          '    diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.2, 0.15, 0.1) * (0.7 + dn.r * 0.6), du); roughnessFactor = mix(roughnessFactor, 0.97, du); mR = max(mR, du); }')
+        .replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\n  metalnessFactor *= 1.0 - mR;');
+    };
   }
 
   // ---------- Himmel ----------

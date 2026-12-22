@@ -64,7 +64,8 @@
       o.connect(g); g.connect(master); o.start(t); o.stop(t + dur + 0.02);
     };
     A.horn = function () { if (!A.ready) return; for (const f of [311, 392]) { tone('sawtooth', f, 0.09, 0.55); tone('square', f * 2.01, 0.02, 0.55); } };
-    A.clunk = function () { burst(A.white, 'bandpass', 900, 4, 0.5, 0.25, 300); burst(A.brown, 'lowpass', 220, 1, 0.9, 0.3); };
+    A.clunk = function (k) { k = k || 0.7; burst(A.white, 'bandpass', 900, 4, 0.55 * k, 0.25, 300); burst(A.brown, 'lowpass', 220, 1, 1.0 * k, 0.32); burst(A.white, 'bandpass', 2300, 14, 0.16 * k, 0.5); };
+    A.truckHorn = function () { if (!A.ready) return; for (const at of [0, 0.42]) for (const f of [233, 294]) { tone('sawtooth', f, 0.07, 0.3, at); tone('square', f * 2, 0.015, 0.3, at); } };
     A.thud = function (v, metal) { burst(A.brown, 'lowpass', metal ? 700 : 260, 0.8, Math.min(0.55, 0.12 + v * 14), 0.22); if (metal) burst(A.white, 'bandpass', 1400, 9, 0.05, 0.3); };
     A.brake = function () { burst(A.white, 'highpass', 2600, 0.6, 0.16, 0.7); };
     A.chime = function (good) { if (!A.ready) return; const n = good ? [523, 659, 784] : [440, 349]; n.forEach((f, i) => tone('sine', f, 0.08, 0.22, i * 0.13)); };

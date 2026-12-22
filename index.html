@@ -125,10 +125,13 @@ body.touch .stick kbd, body.touch .trk kbd, body.touch .sidelbl kbd { display: n
   .stick { width: 116px; height: 116px; bottom: 26px; } .trk { height: 116px; bottom: 26px; } #joyL { left: 88px; } #joyR { right: 88px; } #trkL { left: 216px; } #trkR { right: 216px; } .sidelbl { width: 74px; bottom: 62px; font-size: 10.5px; letter-spacing: .02em; } #lblL1 { left: 8px; } #lblR1 { right: 8px; }
 }
 @media (max-width: 760px) {
-  #cluster { top: auto; bottom: 166px; right: auto; left: 50%; transform: translateX(-50%); } #job { width: calc(100vw - 150px); min-width: 0; } #btns { max-width: 124px; } #btns button { min-width: 54px; height: 40px; } #toast { top: 150px; }
+  #cluster { top: auto; bottom: 166px; right: auto; left: 50%; transform: translateX(-50%); } #job { width: calc(100vw - 150px); min-width: 0; } #btns { max-width: 124px; } #btns button { min-width: 54px; height: 40px; } #toast { top: auto; bottom: 246px; width: max-content; max-width: calc(100vw - 28px); }
   #joyL { left: 12px; } #joyR { right: 12px; } #trkL { left: 138px; } #trkR { right: 138px; } .sidelbl { display: none; }
 }
 @media (max-height: 430px) { #job .stripe { height: 3px; margin-bottom: 5px; } #jobX { display: none; } #jobT { font-size: 17px; } .stick, .trk { bottom: 22px; } #btns button { height: 38px; } }
+
+@media (min-width: 761px) and (max-width: 1250px) { #toast { top: 150px; } }
+@media (max-height: 430px) { #toast { top: 112px !important; bottom: auto; } }
 
 /* ---------- Fenster ---------- */
 .veil { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; background: rgba(8, 9, 10, .62); backdrop-filter: blur(5px); padding: 16px; z-index: 5; }
@@ -244,6 +247,8 @@ table.rows { width: 100%; border-collapse: collapse; margin: 4px 0 6px; } table.
 <script src="js/machine-model.js"></script>
 <script src="js/machine.js"></script>
 <script src="js/fx.js"></script>
+<script src="js/solid.js"></script>
+<script src="js/flora.js"></script>
 <script src="js/truck.js"></script>
 <script src="js/world.js"></script>
 <script src="js/audio.js"></script>
@@ -251,6 +256,8 @@ table.rows { width: 100%; border-collapse: collapse; margin: 4px 0 6px; } table.
 <script src="js/missions.js"></script>
 <script src="js/main.js"></script>
 <script>if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(function () {});</script>
-<style id="schmal">@media(max-width:420px){#menu h1{font-size:44px}}#menu{padding-top:44px!important}</style>
+<style id="schmal">@media(max-width:420px){#menu h1{font-size:44px}}#menu{padding-top:44px!important}
+/* „‹ Start“ nur im Menü und in der Pause, nie über den Anzeigen im Spiel */
+body[data-mode="play"] .kz-zurueck.frei,body[data-mode="result"] .kz-zurueck.frei{display:none}</style>
 </body>
 </html>

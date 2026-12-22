@@ -2,8 +2,8 @@
 (function () {
   'use strict';
   const BG = window.BG, U = BG.U, Gf = BG.Gfx;
-  const BED = { x0: -3.3, x1: 1.6, z0: -1.12, z1: 1.12, y0: 1.5, y1: 2.4 }, NX = 14, NZ = 7;
-  const DX = (BED.x1 - BED.x0) / (NX - 1), DZ = (BED.z1 - BED.z0) / (NZ - 1), CA = DX * DZ, TAL = Math.tan(U.rad(35)) * DX;
+  const BED = { x0: -3.3, x1: 1.6, z0: -1.12, z1: 1.12, y0: 1.5, y1: 2.4 }, NX = 27, NZ = 13;
+  const DX = (BED.x1 - BED.x0) / (NX - 1), DZ = (BED.z1 - BED.z0) / (NZ - 1), CA = DX * DZ, TAL = Math.tan(U.rad(39)) * DX;             // frisch gekippte, feuchte Erde steht etwas steiler
   const FULL = 7.0, WR = 0.52, CABS = [0xd9dcdf, 0x1f5fa8, 0xb3261e, 0xe07a12, 0x2e7d4f];
   // feste Teile zum Anstoßen: [x0, x1, y0, y1, z0, z1]
   const BOXES = [[2.2, 3.95, 0.4, 2.98, -1.25, 1.25], [-3.5, 2.2, 0.4, BED.y0, -1.25, 1.25], [-3.42, 1.72, BED.y0, BED.y1, -1.26, -1.1], [-3.42, 1.72, BED.y0, BED.y1, 1.1, 1.26], [1.58, 1.74, BED.y0, BED.y1 + 0.25, -1.26, 1.26], [-3.44, -3.28, BED.y0, BED.y1, -1.26, 1.26]];
@@ -17,7 +17,10 @@
     for (const z of [-0.42, 0.42]) put(s, 'paint', FRAME, U.box(7.1, 0.26, 0.09, 0.1, 0.95, z));
     for (const x of [-3.0, -1.6, 0.2, 1.6]) put(s, 'paint', FRAME, U.box(0.1, 0.2, 0.84, x, 0.95, 0));
     put(s, 'steel', 0x8b8d8f, U.cyl(0.3, 0.9, 0.6, 0.72, 1.0, 'x', 18));
-    put(s, 'matte', BLACK, U.rbox(0.5, 0.5, 0.5, 0.05, 0.5, 0.72, -1.0));
+    // Tank und Batteriekasten hängen mit Konsolen und Spannbändern am Rahmen
+    for (const x of [0.32, 0.88]) { put(s, 'matte', BLACK, U.cyl(0.308, 0.045, x, 0.72, 1.0, 'x', 20)); put(s, 'paint', FRAME, U.box(0.07, 0.34, 0.3, x, 0.86, 0.58)); put(s, 'paint', FRAME, U.box(0.07, 0.07, 0.62, x, 0.45, 0.72)); put(s, 'paint', FRAME, U.box(0.07, 0.42, 0.06, x, 0.66, 0.46)); }
+    put(s, 'matte', BLACK, U.cyl(0.05, 0.05, 0.6, 1.03, 1.05, 'y', 12)); put(s, 'steel', 0x8b8d8f, U.cyl(0.3, 0.02, 0.145, 0.72, 1.0, 'x', 18, 0.27)); put(s, 'steel', 0x8b8d8f, U.cyl(0.3, 0.02, 1.055, 0.72, 1.0, 'x', 18, 0.27));
+    put(s, 'matte', BLACK, U.rbox(0.5, 0.5, 0.5, 0.05, 0.5, 0.72, -1.0)); for (const x of [0.34, 0.66]) put(s, 'paint', FRAME, U.box(0.06, 0.08, 0.5, x, 0.93, -0.66));
     put(s, 'steel', 0x55504a, U.cyl(0.07, 1.9, 2.05, 2.2, -0.95, 'y', 12)); put(s, 'steel', 0x55504a, U.cyl(0.1, 0.5, 2.05, 1.5, -0.95, 'y', 12));
     for (const x of [-1.35, -2.7]) { put(s, 'matte', BLACK, U.cyl(0.11, 2.0, x, WR, 0, 'z', 10)); put(s, 'matte', BLACK, U.rbox(0.42, 0.34, 0.42, 0.1, x, WR, 0)); }
     put(s, 'matte', BLACK, U.cyl(0.08, 2.1, 2.75, WR, 0, 'z', 10));
@@ -44,7 +47,7 @@
     put(c, 'paint', 0xffffff, U.xf(U.box(0.34, 0.05, 2.3), 4.0, 2.86, 0, 0, 0, -0.35));
     for (const z of [-1, 1]) { put(c, 'matte', BLACK, U.rbox(1.1, 0.12, 0.5, 0.05, 2.75, 1.12, z * 1.02)); put(c, 'matte', BLACK, U.tube(3.75, 2.4, z * 1.24, 3.85, 2.35, z * 1.5, 0.018, 6)); put(c, 'matte', BLACK, U.rbox(0.06, 0.42, 0.2, 0.02, 3.86, 2.1, z * 1.5)); put(c, 'matte', BLACK, U.box(0.5, 0.03, 0.3, 3.1, 0.62, z * 1.1)); }
     put(c, 'matte', 0xe07a12, U.rbox(0.14, 0.1, 0.9, 0.03, 3.0, 3.0, 0));
-    const paint = Gf.mat.paint.clone(); paint.onBeforeCompile = Gf.mat.paint.onBeforeCompile;
+    const paint = Gf.mat.paint.clone(); paint.onBeforeCompile = Gf.mat.paint.onBeforeCompile; paint.customProgramCacheKey = Gf.mat.paint.customProgramCacheKey;
     flush(g, c, { paint });
     const gl = [];
     gl.push(U.xf(new THREE.PlaneGeometry(2.12, 0.92), 3.916, 2.28, 0, 0, Math.PI / 2, 0));
@@ -70,22 +73,22 @@
   }
 
   function create(scene, fx) {
-    const md = build(), K = { g: md.g, BED, FULL, state: 'away', x: -90, z: 0, v: 0, load: 0, spilled: 0, stopX: 0, count: 0, wait: 0, bob: 0, bobV: 0 };
+    const md = build(), K = { g: md.g, BED, FULL, state: 'away', x: -90, z: 0, v: 0, load: 0, spilled: 0, stopX: 0, count: 0, wait: 0, bob: 0, bobV: 0, stuck: 0, honkT: 0 };
     scene.add(md.g); md.g.visible = false;
     // Ladung als kleines Höhenfeld auf der Ladefläche
     const hb = new Float32Array(NX * NZ), pos = new Float32Array(NX * NZ * 3), uv = new Float32Array(NX * NZ * 2), idx = [];
     for (let j = 0; j < NZ - 1; j++) for (let i = 0; i < NX - 1; i++) { const a = j * NX + i; idx.push(a, a + NX, a + 1, a + 1, a + NX, a + NX + 1); }
-    for (let j = 0; j < NZ; j++) for (let i = 0; i < NX; i++) { const k = j * NX + i; pos[k * 3] = BED.x0 + i * DX; pos[k * 3 + 2] = BED.z0 + j * DZ; uv[k * 2] = i * 0.3; uv[k * 2 + 1] = j * 0.3; }
+    for (let j = 0; j < NZ; j++) for (let i = 0; i < NX; i++) { const k = j * NX + i; pos[k * 3] = BED.x0 + i * DX; pos[k * 3 + 2] = BED.z0 + j * DZ; uv[k * 2] = i * DX * 0.6; uv[k * 2 + 1] = j * DZ * 0.6; }
     const hg = new THREE.BufferGeometry(); hg.setAttribute('position', new THREE.BufferAttribute(pos, 3)); hg.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); hg.setIndex(idx);
     const heap = new THREE.Mesh(hg, Gf.mat.soil); heap.castShadow = true; heap.receiveShadow = true; heap.visible = false; md.g.add(heap);
     let dirty = false, T = null;
     function relax() {
-      for (let p = 0; p < 2; p++) for (let j = 0; j < NZ; j++) for (let i = 0; i < NX; i++) {
+      for (let p = 0; p < 5; p++) for (let j = 0; j < NZ; j++) for (let i = 0; i < NX; i++) {
         const k = j * NX + i, h = hb[k]; if (h <= 0.001) continue;
         for (const [di, dj] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
           const ii = i + di, jj = j + dj;
           if (ii < 0 || jj < 0 || ii >= NX || jj >= NZ) {                           // über die Bordwand: fällt daneben
-            const over = h - (BED.y1 - BED.y0) - 0.12; if (over > 0.02) { const mv = Math.min(hb[k], over * 0.3); hb[k] -= mv; spill(BED.x0 + (i + di * 1.6) * DX, BED.z0 + (j + dj * 1.6) * DZ, mv * CA); }
+            const over = h - (BED.y1 - BED.y0) - 0.12; if (over > 0.02) { const mv = Math.min(hb[k], over * 0.3); hb[k] -= mv; spill(BED.x0 + i * DX + di * 0.55, BED.z0 + j * DZ + dj * 0.5, mv * CA); }
             continue;
           }
           const df = hb[k] - hb[jj * NX + ii] - TAL; if (df > 0.01) { const mv = Math.min(hb[k], df * 0.22); hb[k] -= mv; hb[jj * NX + ii] += mv; }
@@ -97,7 +100,7 @@
       if (fx) fx.clod(K.x + lx * c, K.y + BED.y1 + 0.15, K.z + lz * c, 0, -0.5, lz > 0 ? 1.2 : lz < 0 ? -1.2 : 0, vol);
     }
     function sync() {
-      for (let k = 0; k < NX * NZ; k++) pos[k * 3 + 1] = BED.y0 + Math.max(hb[k], 0) - (hb[k] < 0.01 ? 0.02 : 0) + (hb[k] > 0.05 ? (U.hash2(k, 7) - 0.5) * 0.05 : 0);
+      for (let k = 0; k < NX * NZ; k++) pos[k * 3 + 1] = BED.y0 + Math.max(hb[k], 0) - (hb[k] < 0.01 ? 0.02 : 0) + (hb[k] > 0.05 ? (U.hash2(k, 7) - 0.5) * 0.045 + (U.noise2((k % NX) * 0.6, ((k / NX) | 0) * 0.6) - 0.5) * 0.06 : 0);
       hg.attributes.position.needsUpdate = true; hg.computeVertexNormals(); heap.visible = K.load > 0.02; dirty = false;
     }
     // fängt herabfallende Erde auf (Weltkoordinaten)
@@ -127,18 +130,25 @@
     K.blocks = (x, z, r) => K.state !== 'away' && Math.abs(x - K.x) < 4.0 + r && Math.abs(z - K.z) < 1.3 + r;
     K.reset = function () { K.state = 'away'; md.g.visible = false; K.load = 0; K.spilled = 0; K.count = 0; hb.fill(0); sync(); K.v = 0; };
     K.call = function (stopX, z) {
-      K.state = 'in'; K.stopX = stopX; K.z = z; K.x = -78; K.v = 7; K.load = 0; K.spilled = 0; hb.fill(0); sync(); md.g.visible = true; K.wait = 0; K.count++;
+      K.state = 'in'; K.stopX = stopX; K.z = z; K.x = -78; K.v = 7; K.load = 0; K.spilled = 0; hb.fill(0); sync(); md.g.visible = true; K.wait = 0; K.stuck = 0; K.honkT = 0; K.count++;
       md.paint.color.copy(U.col(CABS[(K.count - 1) % CABS.length]));
     };
     K.leave = function () { if (K.state === 'wait') { K.state = 'out'; if (K.onEvent) K.onEvent('leave'); } };
-    K.update = function (dt, terrain) {
+    K.update = function (dt, terrain, gapFn) {
       T = terrain;
       if (K.state === 'away') return;
       const v0 = K.v;
-      if (K.state === 'in') {
-        const d = K.stopX - K.x; K.v = Math.min(7, Math.sqrt(Math.max(0, 2 * 1.5 * d)) + 0.05, K.v + 2 * dt);
-        if (d < 0.03) { K.state = 'wait'; K.v = 0; if (K.onEvent) K.onEvent('arrive'); }
-      } else if (K.state === 'out') { K.v = Math.min(6.5, K.v + (0.9 + 0.2 * K.v) * dt); if (K.x > 95) { K.state = 'away'; md.g.visible = false; if (K.onEvent) K.onEvent('gone'); return; } }
+      if (K.state === 'in' || K.state === 'out') {
+        // Bagger in der Fahrspur: anhalten, hupen und warten
+        const free = (gapFn ? gapFn() : 99) - 1.6, go = free <= 0 ? 0 : Math.sqrt(2 * 1.6 * free), lim = Math.max(go, K.v - 7 * dt);
+        if (K.state === 'in') {
+          const d = K.stopX - K.x; K.v = Math.min(7, Math.sqrt(Math.max(0, 2 * 1.5 * d)) + 0.05, K.v + 2 * dt, lim);
+          if (d < 0.03) { K.state = 'wait'; K.v = 0; if (K.onEvent) K.onEvent('arrive'); }
+        } else { K.v = Math.min(6.5, K.v + (0.9 + 0.2 * K.v) * dt, lim); if (K.x > 95) { K.state = 'away'; md.g.visible = false; if (K.onEvent) K.onEvent('gone'); return; } }
+        if (free <= 0 && K.v < 0.05) K.v = 0;
+        K.stuck = go < 0.8 && K.v < 0.3 && K.state !== 'wait' ? K.stuck + dt : 0;
+        if (K.stuck > 0.7 && (K.honkT -= dt) <= 0) { K.honkT = 5; if (K.onHonk) K.onHonk(free < -1.6 ? 'over' : 'way'); }
+      }
       else { K.v = 0; K.wait += dt; }
       K.x += K.v * dt;
       K.bobV += ((K.v - v0) * -0.9 - 60 * K.bob * dt - 7 * K.bobV * dt); K.bob += K.bobV * dt;

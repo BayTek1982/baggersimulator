@@ -31,13 +31,21 @@
   const curve = (u) => Math.sign(u) * Math.pow(Math.abs(u), 1.5);
 
   // Messpunkte am Löffel: Schneide (Zahnspitzen) und Schale
-  const EDGE_N = 11, SHELL_P = [[1.36, 0.07], [1.28, 0.43], [1.1, 0.7], [0.8, 0.87], [0.42, 0.9], [0.07, 0.72]], SHELL_N = 9;
+  const EDGE_N = 17, SHELL_C = [[1.36, 0.07], [1.28, 0.43], [1.1, 0.7], [0.8, 0.87], [0.42, 0.9], [0.07, 0.72]], SHELL_N = 13, SHELL_P = [SHELL_C[0]];
+  for (let i = 0; i < SHELL_C.length - 1; i++) for (let k = 1; k <= 3; k++) SHELL_P.push([U.lerp(SHELL_C[i][0], SHELL_C[i + 1][0], k / 3), U.lerp(SHELL_C[i][1], SHELL_C[i + 1][1], k / 3)]);
   const PTS = [];
   for (let i = 0; i < EDGE_N; i++) PTS.push([D.TIP[0], D.TIP[1], (i / (EDGE_N - 1) - 0.5) * 1.2]);
   for (const p of SHELL_P) for (let i = 0; i < SHELL_N; i++) PTS.push([p[0], p[1], (i / (SHELL_N - 1) - 0.5) * 1.2]);
   for (const x of [1.05, 0.55]) for (const z of [-0.6, 0.6]) PTS.push([x, -0.04, z]);     // Seitenkanten der Löffelöffnung
   PTS.push([0.1, -0.03, 0], [-1.2, 0.1, 0], [-2.4, 0.15, 0]);                    // obere Löffelkante, zwei Punkte am Stiel (für Anstoßen)
   const NP = PTS.length, LIP = NP - 3, CUT_N = EDGE_N + SHELL_N;                  // Schneide + Bodenblech direkt dahinter schneiden mit
+  // Prüfpunkte fürs Anstoßen: Löffel (Auswahl), dazu Heck, Kabine, Ausleger und Stiel
+  const HB = [0, 4, 8, 12, 16]; for (let r = 1; r < SHELL_P.length; r += 2) HB.push(EDGE_N + r * SHELL_N, EDGE_N + r * SHELL_N + (SHELL_N >> 1), EDGE_N + r * SHELL_N + SHELL_N - 1); for (let i = LIP - 4; i < NP; i++) HB.push(i);
+  const HULL = { upper: [], boom: [], arm: [] };
+  for (const y of [-0.02, 0.62, 1.28]) for (let i = 0; i <= 8; i++) { const a = -Math.PI / 2 + (i / 8) * Math.PI; HULL.upper.push([-2.02 - 0.9 * Math.cos(a), y, 1.36 * Math.sin(a)]); }
+  for (const y of [0.0, 1.0, 1.98]) HULL.upper.push([1.66, y, -1.36], [0.7, y, -1.38]); HULL.upper.push([1.4, 0.5, 1.34], [1.4, 1.1, 1.34], [1.4, 0.0, 0.5], [-0.4, 0.4, 1.36], [-0.4, 0.4, -1.36]);
+  for (const z of [-0.3, 0.3]) { for (const p of [[1.2, -0.02], [2.2, 0.24], [3.0, 0.3], [3.8, 0.13], [4.6, -0.02], [5.4, -0.15], [2.6, 1.05], [4.2, 0.65], [5.8, 0.1]]) HULL.boom.push([p[0], p[1], z]); for (const p of [[-0.92, 0.36], [0.2, -0.2], [0.9, -0.19], [1.6, -0.17], [2.3, -0.15], [0.7, 0.62], [1.6, 0.4]]) HULL.arm.push([p[0], p[1], z * 0.75]); }
+  const NH = HULL.upper.length + HULL.boom.length + HULL.arm.length;
 
   function create(scene) {
     const model = MM.build(), m = { model, D, R };
@@ -49,7 +57,7 @@
     Object.assign(m, { x: 0, z: 0, y: 0, yaw: 0, pitch: 0, roll: 0, swing: 0, swingVel: 0, vL: 0, vR: 0, al: 0, th2: 0, th3: 0, load: 0, resist: 0, rpm: 950, engLoad: 0, idleT: 9, demand: 0,
       rockP: 0, rockPV: 0, rockR: 0, rockRV: 0, pour: 0, cutRate: 0, heel: 0, hits: 0, moved: 0, inGround: false, up: 0, lights: false, beaconT: 0 });
     m.tip = new THREE.Vector3(); m.tipVel = new THREE.Vector3(); m.cap = D.CAP;
-    const cur = new Float32Array(NP * 3), prev = new Float32Array(NP * 3), v = new THREE.Vector3(), nM = new THREE.Vector3(), bx = new THREE.Vector3();
+    const cur = (m.cur = new Float32Array(NP * 3)), hull = (m.hull = new Float32Array(NH * 3)), hull0 = new Float32Array(NH * 3), pen = new Float32Array(HB.length + NH), pen2 = new Float32Array(HB.length + NH), prev = new Float32Array(NP * 3), v = new THREE.Vector3(), nM = new THREE.Vector3(), bx = new THREE.Vector3();
     const res = { loose: 0, bank: 0, block: 0 }, res2 = { loose: 0, bank: 0, block: 0 };
     let markL = 0, markR = 0, hitCool = 0, rnd = U.rng(4711);
 
@@ -61,7 +69,7 @@
       const md = model, r = md.root;
       r.position.set(m.x, m.y, m.z); r.rotation.set(m.roll, m.yaw, m.pitch);
       md.pivot.rotation.y = m.swing; md.upper.rotation.set(m.rockR, 0, m.rockP);
-      md.boom.rotation.z = al; md.arm.rotation.z = th2; md.bucket.rotation.z = bk.th;
+      md.boom.rotation.z = al; md.arm.rotation.z = th2; md.bucket.rotation.z = bk.th; md.flex(al, th2);
       const ca = Math.cos(al), sa = Math.sin(al), dx = D.A[0] + D.D[0] * ca - D.D[1] * sa, dy = D.A[1] + D.D[0] * sa + D.D[1] * ca;
       cylB[0].set(D.C[0], D.C[1], dx, dy); cylB[1].set(D.C[0], D.C[1], dx, dy);
       const c2 = Math.cos(th2), s2 = Math.sin(th2);
@@ -74,6 +82,8 @@
       for (let i = 0; i < NP; i++) {
         const p = PTS[i]; cur[i * 3] = e[0] * p[0] + e[4] * p[1] + e[8] * p[2] + e[12]; cur[i * 3 + 1] = e[1] * p[0] + e[5] * p[1] + e[9] * p[2] + e[13]; cur[i * 3 + 2] = e[2] * p[0] + e[6] * p[1] + e[10] * p[2] + e[14];
       }
+      let q = 0;
+      for (const [k, o] of [['upper', md.upper], ['boom', md.boom], ['arm', md.arm]]) { const w = o.matrixWorld.elements; for (const p of HULL[k]) { hull[q++] = w[0] * p[0] + w[4] * p[1] + w[8] * p[2] + w[12]; hull[q++] = w[1] * p[0] + w[5] * p[1] + w[9] * p[2] + w[13]; hull[q++] = w[2] * p[0] + w[6] * p[1] + w[10] * p[2] + w[14]; } }
       nM.set(-e[4], -e[5], -e[6]); bx.set(e[0], e[1], e[2]);
       const c = (EDGE_N >> 1) * 3; m.tip.set(cur[c], cur[c + 1], cur[c + 2]); m.up = nM.y;
     }
@@ -90,7 +100,7 @@
       Object.assign(m, { x, z, yaw: U.rad(yawDeg || 0), swing: U.rad(swingDeg || 0), swingVel: 0, vL: 0, vR: 0, load: 0, resist: 0, rockP: 0, rockR: 0, rockPV: 0, rockRV: 0, hits: 0, moved: 0, pour: 0 });
       for (const k in S) S[k] = 0;
       m.setAngles(U.rad(22), U.rad(-98), U.rad(-62));
-      ground(T, true); pose(); prev.set(cur); model.setFill(0);
+      ground(T, true); pose(); prev.set(cur); hull0.set(hull); pen.fill(0); model.setFill(0);
     };
 
     // ---------- ein Rechenschritt ----------
@@ -104,15 +114,17 @@
       // die Pumpe kann nicht alles gleichzeitig mit voller Geschwindigkeit bewegen
       const demand = (m.demand = Math.abs(S.boom) * 0.9 + Math.abs(S.arm) + Math.abs(S.bucket) * 0.7 + Math.abs(S.swing) * 0.6 + (Math.abs(S.tl) + Math.abs(S.tr)) * 0.6);
       const share = (demand > 1.9 ? 1.9 / demand : 1) * U.clamp(m.rpm / 1750, 0.5, 1.05), dig = Math.max(0.04, 1 - 0.96 * m.resist);
-      m.engLoad = U.clamp(0.12 + 0.42 * Math.min(demand, 1.9) / 1.9 + 0.6 * m.resist, 0, 1);
-      m.rpm = U.damp(m.rpm, (m.idleT > 4 ? 950 : 1780) - (active ? 150 * m.engLoad : 0), 2.4, dt);
+      // Gewicht: ein voller Löffel wiegt gut 2 Tonnen; weit draußen zieht er noch stärker am Ausleger
+      const full = m.load / (D.CAP * HEAP), reach = U.clamp((Math.hypot(m.tip.x - m.x, m.tip.z - m.z) - 3) / 6, 0, 1), heavy = full * (0.55 + 0.45 * reach); m.heavy = heavy;
+      m.engLoad = U.clamp(0.12 + 0.42 * Math.min(demand, 1.9) / 1.9 + 0.6 * m.resist + 0.42 * heavy * Math.max(0, S.boom) + 0.14 * heavy * Math.min(1, Math.abs(S.arm) + Math.abs(S.swing)), 0, 1);
+      m.rpm = U.damp(m.rpm, (m.idleT > 4 ? 950 : 1780) - (active ? 230 * m.engLoad : 0), 2.4, dt);
 
       const o = { b: L.b, a: L.a, k: L.k, swing: m.swing, x: m.x, z: m.z, yaw: m.yaw };
-      L.b = U.clamp(L.b + (S.boom > 0 ? S.boom * 0.42 * (1 - 0.35 * m.resist) : S.boom * 0.52 * dig) * share * dt, R.b[0], R.b[1]);
-      L.a = U.clamp(L.a + (S.arm > 0 ? S.arm * 0.43 * dig : S.arm * 0.52) * share * dt, R.a[0], R.a[1]);
-      L.k = U.clamp(L.k + (S.bucket > 0 ? S.bucket * 0.4 * Math.max(0.3, dig) : S.bucket * 0.54) * share * dt, R.k[0], R.k[1]);
+      L.b = U.clamp(L.b + (S.boom > 0 ? S.boom * 0.42 * (1 - 0.35 * m.resist) * (1 - 0.42 * heavy) : S.boom * 0.52 * dig * (1 + 0.22 * heavy)) * share * dt, R.b[0], R.b[1]);
+      L.a = U.clamp(L.a + (S.arm > 0 ? S.arm * 0.43 * dig * (1 - 0.1 * heavy) : S.arm * 0.52 * (1 - 0.24 * heavy)) * share * dt, R.a[0], R.a[1]);
+      L.k = U.clamp(L.k + (S.bucket > 0 ? S.bucket * 0.4 * Math.max(0.3, dig) * (1 - 0.16 * heavy) : S.bucket * 0.54) * share * dt, R.k[0], R.k[1]);
       // Schwenken: der schwere Oberwagen braucht Zeit zum Anlaufen und Bremsen
-      const wT = -S.swing * 1.15 * share, w0 = m.swingVel, acc = Math.abs(wT) > Math.abs(w0) && wT * w0 >= 0 ? 1.05 : 1.7;
+      const wT = -S.swing * 1.15 * share, w0 = m.swingVel, acc = (Math.abs(wT) > Math.abs(w0) && wT * w0 >= 0 ? 1.05 : 1.7) * (1 - 0.4 * heavy) * (1.08 - 0.16 * reach);
       m.swingVel += U.clamp(wT - w0, -acc * dt, acc * dt); m.swing = U.wrapPi(m.swing + m.swingVel * dt);
       // Ketten
       const v0 = (m.vL + m.vR) / 2;
@@ -132,24 +144,34 @@
             const acc = side ? markR : markL;
             if (Math.abs(acc) >= 0.189) {
               const lx = acc > 0 ? -1.75 : 1.75, lz = (side ? 1 : -1) * D.GAUGE / 2, wx = m.x + lx * cy + lz * sy, wz = m.z - lx * sy + lz * cy;
-              if (env.fx) env.fx.tread(wx, wz, m.yaw); T.press(wx, wz, 0.12);
+              if (env.fx) env.fx.tread(wx, wz, m.yaw); T.press(wx, wz, m.yaw, 0.12);
               if (side) markR -= Math.sign(acc) * 0.189; else markL -= Math.sign(acc) * 0.189;
             }
           }
         }
       } else ground(T, false, dt);
       // Wippen des Oberwagens beim Anfahren und Abbremsen der Bewegungen
-      m.rockPV += ((S.boom - prevS.boom) * -0.55 + (S.arm - prevS.arm) * 0.3 + (vel - v0) * -0.5) * 0.11; m.rockRV += (m.swingVel - w0) * 0.05;
+      m.rockPV += ((S.boom - prevS.boom) * -0.55 + (S.arm - prevS.arm) * 0.3 + (vel - v0) * -0.5) * 0.11 * (1 + 1.3 * heavy); m.rockRV += (m.swingVel - w0) * 0.05 * (1 + 0.8 * heavy);
       prevS.boom = S.boom; prevS.arm = S.arm;
-      m.rockPV += (-42 * (m.rockP + m.resist * 0.006) - 6.5 * m.rockPV) * dt; m.rockRV += (-42 * m.rockR - 6.5 * m.rockRV) * dt;
+      m.rockPV += (-42 * (m.rockP + m.resist * 0.006 + heavy * 0.0085) - 6.5 * m.rockPV) * dt; m.rockRV += (-42 * m.rockR - 6.5 * m.rockRV) * dt;
       m.rockP = U.clamp(m.rockP + m.rockPV * dt, -0.03, 0.03); m.rockR = U.clamp(m.rockR + m.rockRV * dt, -0.03, 0.03);
 
-      prev.set(cur); pose();
-      // Anstoßen (Laster, Container …): die Bewegung wird zurückgenommen
+      prev.set(cur); hull0.set(hull); pose();
+      // Anstoßen (Laster, Container, Zaun …): die Bewegung wird zurückgenommen, sobald irgendein Teil tiefer eindringt
       if (env.solid) {
-        let pen0 = 0, pen1 = 0;
-        for (let i = 0; i < NP; i += i < EDGE_N ? 5 : i < LIP ? 4 : 1) { pen0 = Math.max(pen0, env.solid(prev[i * 3], prev[i * 3 + 1], prev[i * 3 + 2])); pen1 = Math.max(pen1, env.solid(cur[i * 3], cur[i * 3 + 1], cur[i * 3 + 2])); }
-        if (pen1 > 0.03 && pen1 > pen0 + 0.001) { revert(o); if (hitCool <= 0) { m.hits++; hitCool = 1.2; if (env.onHit) env.onHit(); m.rockPV += 0.05; } }
+        const nb = HB.length; let bad = false;
+        for (let i = 0; i < nb; i++) {
+          const k = HB[i] * 3; let p = env.solid(cur[k], cur[k + 1], cur[k + 2]);
+          if (p <= 0.03 && Math.abs(cur[k] - prev[k]) + Math.abs(cur[k + 2] - prev[k + 2]) > 0.08) p = env.solid((cur[k] + prev[k]) / 2, (cur[k + 1] + prev[k + 1]) / 2, (cur[k + 2] + prev[k + 2]) / 2);
+          pen2[i] = p; if (p > 0.03 && p > pen[i] + 0.001) bad = true;
+        }
+        for (let i = 0; i < NH; i++) { const p = (pen2[nb + i] = env.solid(hull[i * 3], hull[i * 3 + 1], hull[i * 3 + 2])); if (p > 0.03 && p > pen[nb + i] + 0.001) bad = true; }
+        if (!bad) pen.set(pen2);
+        else {
+          const hard = v.set(m.tip.x - prev[(EDGE_N >> 1) * 3], 0, m.tip.z - prev[(EDGE_N >> 1) * 3 + 2]).length() / dt;
+          m.x = o.x; m.z = o.z; m.yaw = o.yaw; m.vL *= -0.1; m.vR *= -0.1; revert(o);
+          if (hitCool <= 0) { m.hits++; hitCool = 1.2; if (env.onHit) env.onHit(hard); m.rockPV += 0.05; m.rockRV += 0.03; }
+        }
       }
       hitCool -= dt;
 
@@ -165,7 +187,7 @@
       for (let i = 0; i < EDGE_N; i++) if (T.h(cur[i * 3], cur[i * 3 + 2]) > cur[i * 3 + 1] + 0.04) inG++;
       for (let s = 1; s <= n; s++) {
         const t = s / n;
-        for (let i = 0; i < CUT_N; i++) { const k = i * 3; T.cut(prev[k] + (cur[k] - prev[k]) * t, prev[k + 2] + (cur[k + 2] - prev[k + 2]) * t, prev[k + 1] + (cur[k + 1] - prev[k + 1]) * t, res); }
+        for (let i = 0; i < CUT_N; i++) { const k = i * 3; T.cut(prev[k] + (cur[k] - prev[k]) * t, prev[k + 2] + (cur[k + 2] - prev[k + 2]) * t, prev[k + 1] + (cur[k + 1] - prev[k + 1]) * t, res, i < EDGE_N ? PTS[i][2] : undefined); }
       }
       // der Löffelrücken schneidet nicht: sitzt er auf gewachsenem Boden auf, geht es nicht weiter
       let heel = 0, heel0 = 0;
@@ -194,7 +216,7 @@
       }
       m.cutRate = U.damp(m.cutRate, (res.bank + res.loose * 0.5 + shellVol * 0.5) / dt, 10, dt);
       m.resist = U.damp(m.resist, U.clamp((res.bank * 2.5 + res.loose * 0.9 + res2.loose * 1.3 + res2.bank * 16) / dt / 1.7, 0, 1), 8, dt);
-      m.inGround = inG >= 4;
+      m.inGround = inG >= 6;
       if (env.fx && m.cutRate > 0.05 && rnd() < m.cutRate * dt * 30) env.fx.dust(m.tip.x + (rnd() - 0.5), m.tip.y + 0.3, m.tip.z + (rnd() - 0.5), 0.5 + rnd() * 0.5, 0.5);
 
       // ---------- Halten und Auskippen ----------
@@ -204,14 +226,14 @@
         const over = m.load - hold, q = Math.min(over, (0.35 + 2.2 * over) * dt);
         m.load -= q; m.pour = q / dt;
         if (env.fx) {
-          const fromTip = cur[mid + 1] < cur[LIP * 3 + 1], cnt = Math.max(1, Math.round(q / 0.0055));
+          const fromTip = cur[mid + 1] < cur[LIP * 3 + 1], cnt = Math.max(1, Math.round(q / (0.0052 * (1 + 2.5 * (env.fx.flying + env.fx.resting) / 640))));
           for (let c = 0; c < cnt; c++) {
-            const i = fromTip ? (rnd() * EDGE_N) | 0 : -1, t = rnd();
+            const t = (c + rnd()) / cnt, i = fromTip ? Math.min(EDGE_N - 1, (t * EDGE_N) | 0) : -1;       // gleichmäßig über die ganze Breite
             let px, py, pz;
             if (i >= 0) { px = cur[i * 3]; py = cur[i * 3 + 1]; pz = cur[i * 3 + 2]; } else { const a = cur.subarray(LIP * 3, LIP * 3 + 3); px = a[0] + (cur[0] - cur[(EDGE_N - 1) * 3]) * (t - 0.5); py = a[1]; pz = a[2] + (cur[2] - cur[(EDGE_N - 1) * 3 + 2]) * (t - 0.5); }
-            const back = 0.15 + rnd() * 0.5;                                    // Brocken lösen sich irgendwo aus dem Löffel-Inneren
+            const back = 0.05 + rnd() * 0.45;                                    // Brocken lösen sich irgendwo aus dem Löffel-Inneren
             env.fx.clod(px - bx.x * back * 0.6, py - bx.y * back * 0.6 + 0.02, pz - bx.z * back * 0.6,
-              m.tipVel.x * 0.6 + nM.x * (0.5 + rnd()) + (rnd() - 0.5) * 0.7, m.tipVel.y * 0.6 + nM.y * 0.4 - rnd() * 0.5, m.tipVel.z * 0.6 + nM.z * (0.5 + rnd()) + (rnd() - 0.5) * 0.7, q / cnt);
+              m.tipVel.x * 0.6 + nM.x * (0.45 + rnd() * 0.7) + (rnd() - 0.5) * 0.5, m.tipVel.y * 0.6 + nM.y * 0.4 - rnd() * 0.5, m.tipVel.z * 0.6 + nM.z * (0.45 + rnd() * 0.7) + (rnd() - 0.5) * 0.5, q / cnt);
           }
         }
       }

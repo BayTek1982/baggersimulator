@@ -5,7 +5,7 @@
   const HALF = TR.HALF, FENCE = HALF + 0.35, ROAD_Z = -17;
 
   function create(scene, renderer, T, fx) {
-    const W = { props: [] }, rnd = U.rng(2024);
+    const W = { props: [], solids: [] }, rnd = U.rng(2024);
     const sky = (W.sky = Gf.createSky()); scene.add(sky.mesh);
     const sun = (W.sun = new THREE.DirectionalLight(0xffffff, 3)); sun.castShadow = true; scene.add(sun); scene.add(sun.target);
     const sc = sun.shadow.camera; sc.left = -21; sc.right = 21; sc.top = 21; sc.bottom = -21; sc.near = 1; sc.far = 220; sun.shadow.bias = -0.0005; sun.shadow.normalBias = 0.035;
@@ -32,9 +32,9 @@
 
     // ---------- Gelände außerhalb des Bauzauns (gleiches Material wie die Baustelle) ----------
     {
-      const ax = []; for (const v of [500, 400, 310, 240, 185, 140, 105, 80, 62, 50, 41, 35, 30, 27, 25]) ax.push(-v);
+      const ax = []; const far = [25, 26.5, 28, 30, 32, 34, 36.5, 39, 42, 45, 48.5, 52, 56, 61, 67, 74, 82, 93, 107, 125, 148, 180, 220, 270, 330, 410, 500]; for (const v of far.slice().reverse()) ax.push(-v);
       for (let v = -24; v <= 24; v++) ax.push(v);
-      for (const v of [25, 27, 30, 35, 41, 50, 62, 80, 105, 140, 185, 240, 310, 400, 500]) ax.push(v);
+      for (const v of far) ax.push(v);
       const n = ax.length, pos = new Float32Array(n * n * 3), nor = new Float32Array(n * n * 3), soil = new Float32Array(n * n * 4), grass = new Float32Array(n * n), idx = [];
       for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
         const k = j * n + i, x = ax[i], z = ax[j], e = 0.5;
@@ -77,13 +77,16 @@
         }
       };
       side(-FENCE, true, 0); side(FENCE, true, 0); side(-FENCE, false, Math.PI / 2); side(FENCE, false, Math.PI / 2);
-      const wm = new THREE.Mesh(U.merge(wire), new THREE.MeshStandardMaterial({ map: Gf.tMesh(), transparent: true, side: THREE.DoubleSide, depthWrite: false, roughness: 0.45, metalness: 0.7, alphaTest: 0.05 }));
+      const wm = new THREE.Mesh(U.merge(wire), new THREE.MeshStandardMaterial({ map: Gf.tMesh(), transparent: true, side: THREE.DoubleSide, depthWrite: false, color: 0xb4b8bc, roughness: 0.65, metalness: 0.45, alphaTest: 0.05 }));
       wm.renderOrder = 3; scene.add(wm);
       // Bauzaun-Banner
       const ban = Gf.label(512, 128, (g, w, h) => { g.fillStyle = '#e9a81c'; g.fillRect(0, 0, w, h); g.fillStyle = '#17181a'; g.font = 'italic 900 84px "Barlow Condensed", "Arial Narrow", Arial, sans-serif'; g.textBaseline = 'middle'; g.fillText('KOMPASS BAU', 22, h / 2 + 4, w - 44); });
-      for (const [x, z, ry] of [[-8.7, -FENCE + 0.04, 0], [12.3, FENCE - 0.04, Math.PI], [FENCE - 0.04, 5.2, -Math.PI / 2]]) { const m = Gf.decal(ban, 3.2, 0.8, { double: true, rough: 0.8 }); m.position.set(x, 1.25, z); m.rotation.y = ry; scene.add(m); }
+      for (const [x, z, ry] of [[-8.7, -FENCE + 0.04, 0], [12.3, FENCE - 0.04, Math.PI], [FENCE - 0.04, 5.2, -Math.PI / 2]]) for (const b of [0, 1]) { const m = Gf.decal(ban, 3.2, 0.8, { rough: 0.8 }), a = ry + b * Math.PI; m.position.set(x + Math.sin(a) * 0.012, 1.25, z + Math.cos(a) * 0.012); m.rotation.y = a; scene.add(m); }      // von beiden Seiten lesbar
     }
     const prop = (x, z, r) => W.props.push([x, z, r]);
+    // fester Körper zum Anstoßen: Mitte, Drehung, halbe Länge und Breite, Unter- und Oberkante
+    const solid = (x, z, ry, hx, hz, y0, y1, name) => W.solids.push({ x, z, c: Math.cos(ry), s: Math.sin(ry), hx, hz, y0, y1, name, r: Math.hypot(hx, hz) });
+    for (const sg of [-1, 1]) { solid(0, sg * (FENCE + 0.15), 0, FENCE, 0.25, -1, 2.0, 'dem Bauzaun'); solid(sg * (FENCE + 0.15), (ROAD_Z + 4.7 + FENCE) / 2, Math.PI / 2, (FENCE - ROAD_Z - 4.7) / 2, 0.25, -1, 2.0, 'dem Bauzaun'); solid(sg * (FENCE + 0.15), (ROAD_Z - 4.7 - FENCE) / 2, Math.PI / 2, (FENCE + ROAD_Z - 4.7) / 2, 0.25, -1, 2.0, 'dem Bauzaun'); }
 
     // ---------- Container, Toilettenkabine, Rohre, Paletten, Absperrung ----------
     {
@@ -94,21 +97,21 @@
         const m = U.mesh(parts, Gf.mat.paint); g.add(m);
         const face = Gf.label(256, 128, (c, w, h) => { c.fillStyle = '#d8dbde'; c.fillRect(0, 0, w, h); c.fillStyle = '#20262c'; c.fillRect(20, 26, 66, 50); c.fillRect(170, 14, 62, 108); c.strokeStyle = '#f2f2f2'; c.lineWidth = 5; c.strokeRect(20, 26, 66, 50); c.strokeRect(170, 14, 62, 108); c.fillStyle = '#9aa0a6'; c.fillRect(176, 70, 8, 4); }, false);
         const d = Gf.decal(face, 3.0, 1.9, { rough: 0.6 }); d.position.set(-1.2, -0.1, 1.245); g.add(d);
-        g.position.set(x, y + 1.32, z); g.rotation.y = ry; scene.add(g); if (!y0) { prop(x - 1.6 * Math.cos(ry), z + 1.6 * Math.sin(ry), 2.2); prop(x + 1.6 * Math.cos(ry), z + 1.6 * Math.sin(ry), 2.2); }
+        g.position.set(x, y + 1.32, z); g.rotation.y = ry; scene.add(g); solid(x, z, ry, 3.03, 1.23, y0 ? y : y - 0.3, y + 2.62, 'dem Container'); if (!y0) { prop(x - 1.6 * Math.cos(ry), z + 1.6 * Math.sin(ry), 2.2); prop(x + 1.6 * Math.cos(ry), z + 1.6 * Math.sin(ry), 2.2); }
       };
       cont(15.5, 21.2, Math.PI, 0xcfd3d6); cont(15.5, 21.2, Math.PI, 0x3f6f9c, 2.62); cont(8.6, 21.3, Math.PI, 0x4f7d55);
       // Toilettenkabine
-      { const x = 21.4, z = 14.5, y = T.h(x, z); paint.push(tin(U.rbox(1.15, 2.2, 1.15, 0.06, x, y + 1.14, z), 0x1f66b0), tin(U.rbox(1.25, 0.12, 1.25, 0.05, x, y + 2.28, z), 0xe6e7e4), tin(U.box(0.03, 1.8, 0.78, x - 0.585, y + 1.05, z), 0x2a78c4)); matte.push(tin(U.box(1.3, 0.1, 1.3, x, y + 0.05, z), 0x222325)); prop(x, z, 1.0); }
+      { const x = 21.4, z = 14.5, y = T.h(x, z); paint.push(tin(U.rbox(1.15, 2.2, 1.15, 0.06, x, y + 1.14, z), 0x1f66b0), tin(U.rbox(1.25, 0.12, 1.25, 0.05, x, y + 2.28, z), 0xe6e7e4), tin(U.box(0.03, 1.8, 0.78, x - 0.585, y + 1.05, z), 0x2a78c4)); matte.push(tin(U.box(1.3, 0.1, 1.3, x, y + 0.05, z), 0x222325)); prop(x, z, 1.0); solid(x, z, 0, 0.62, 0.62, y - 0.3, y + 2.34, 'der Toilette'); }
       // Betonrohre
       { const prof = [[0.42, -1.25], [0.5, -1.25], [0.5, 1.25], [0.42, 1.25], [0.42, -1.25]].map((p) => new THREE.Vector2(p[0], p[1]));
         const pipe = new THREE.LatheGeometry(prof, 20).rotateZ(Math.PI / 2);
         for (const [dx, dy] of [[-1.02, 0], [0, 0], [1.02, 0], [-0.51, 0.88], [0.51, 0.88]]) { const x = -19.2, z = 19.5 + dx; conc.push(tin(pipe.clone().translate(x, T.h(x, z) + 0.5 + dy, z), 0xa6a59f)); }
-        conc.push(tin(U.box(0.12, 0.1, 3.4, -18.6, T.h(-18.6, 19.5) + 0.03, 19.5), 0x8a6a45), tin(U.box(0.12, 0.1, 3.4, -19.8, T.h(-19.8, 19.5) + 0.03, 19.5), 0x8a6a45)); prop(-19.2, 19.5, 2.2); }
+        conc.push(tin(U.box(0.12, 0.1, 3.4, -18.6, T.h(-18.6, 19.5) + 0.03, 19.5), 0x8a6a45), tin(U.box(0.12, 0.1, 3.4, -19.8, T.h(-19.8, 19.5) + 0.03, 19.5), 0x8a6a45)); prop(-19.2, 19.5, 2.2); const y = T.h(-19.2, 19.5); solid(-19.2, 19.5, 0, 1.25, 1.52, y - 0.3, y + 1.0, 'den Rohren'); solid(-19.2, 19.5, 0, 1.25, 1.0, y - 0.3, y + 1.88, 'den Rohren'); }
       // Paletten mit Pflastersteinen
       for (const [x, z, n] of [[-21, 12.5, 3], [-21, 10.9, 2], [-19.5, 12.3, 1]]) {
         const y = T.h(x, z);
         for (let k = 0; k < n; k++) { matte.push(tin(U.box(1.2, 0.14, 0.8, x, y + 0.07 + k * 0.62, z), 0x9c7a50)); conc.push(tin(U.rbox(1.14, 0.46, 0.76, 0.02, x, y + 0.38 + k * 0.62, z), k % 2 ? 0x8d8f8c : 0xa39a8f)); }
-        prop(x, z, 1.0);
+        prop(x, z, 1.0); solid(x, z, 0, 0.6, 0.4, y - 0.3, y + n * 0.62, 'den Pflastersteinen');
       }
       // Absperrschranken und Leitkegel an der Einfahrt
       const bar = Gf.label(256, 32, (g, w, h) => { for (let i = 0; i < 8; i++) { g.fillStyle = i % 2 ? '#f2f1ec' : '#c8201b'; g.fillRect(i * 32, 0, 32, h); } });
@@ -124,43 +127,11 @@
         const sg = Gf.label(512, 384, (g, w, h) => { g.fillStyle = '#f4f3ee'; g.fillRect(0, 0, w, h); g.fillStyle = '#e9a81c'; g.fillRect(0, 0, w, 86); g.fillStyle = '#17181a'; g.font = '900 68px "Barlow Condensed", Arial, sans-serif'; g.fillText('BAUSTELLE', 24, 66);
           g.font = '800 46px "Barlow Condensed", Arial, sans-serif'; g.fillStyle = '#c8201b'; g.fillText('Betreten verboten!', 24, 150); g.fillStyle = '#17181a'; g.font = '600 34px "Barlow Condensed", Arial, sans-serif'; g.fillText('Eltern haften für ihre Kinder.', 24, 204);
           g.font = '500 27px "Barlow Condensed", Arial, sans-serif'; g.fillText('Bauvorhaben: Erschließung Kompass-Park', 24, 272); g.fillText('Tiefbau: Kompass Bau · Bauleitung: Kompass Bau', 24, 308); g.fillText('Helm und Sicherheitsschuhe tragen', 24, 344); });
-        const m = Gf.decal(sg, 2.2, 1.65, { double: true, rough: 0.7 }); m.position.set(x, y + 2.1, z); m.rotation.y = -Math.PI / 2 - 0.25; scene.add(m);
+        const m = Gf.decal(sg, 2.2, 1.65, { rough: 0.7 }); m.position.set(x, y + 2.1, z); m.rotation.y = -Math.PI / 2 - 0.25; scene.add(m);
+        const back = new THREE.Mesh(U.merge([U.box(2.2, 1.65, 0.02, 0, 0, -0.016)].concat([-0.6, 0, 0.6].map((v) => U.box(2.1, 0.06, 0.03, 0, v, -0.04)))), new THREE.MeshStandardMaterial({ color: U.col(0x9da1a4), roughness: 0.55, metalness: 0.5 })); back.castShadow = true; m.add(back);
         for (const e of [-0.9, 0.9]) steel.push(tin(U.tube(x + e * 0.25, y, z + e * 0.97, x + e * 0.25, y + 2.95, z + e * 0.97, 0.035, 8), 0x8a8d90)); }
     }
     add(paint, Gf.mat.paint); add(matte, Gf.mat.matte); add(steel, Gf.mat.steel); add(conc, Gf.mat.concrete);
-
-    // ---------- Bäume, Büsche, Grasbüschel ----------
-    {
-      const cross = (list, x, y, z, w, h, n, tint) => {
-        for (let k = 0; k < n; k++) { const g = new THREE.PlaneGeometry(w, h).translate(0, h / 2, 0); const c = new Float32Array(12); for (let i = 0; i < 4; i++) { const sh = i < 2 ? 1 : 0.5; c[i * 3] = tint[0] * sh; c[i * 3 + 1] = tint[1] * sh; c[i * 3 + 2] = tint[2] * sh; } g.setAttribute('color', new THREE.BufferAttribute(c, 3)); list.push(U.xf(g, x, y, z, 0, (k / n) * Math.PI + x)); }
-      };
-      const veg = (list, tex, cast) => {
-        const g = U.merge(list, true), nr = g.attributes.normal; for (let i = 0; i < nr.count; i++) nr.setXYZ(i, 0, 1, 0);
-        const mat = new THREE.MeshStandardMaterial({ map: tex, alphaTest: 0.42, side: THREE.DoubleSide, roughness: 1, metalness: 0, vertexColors: true, envMapIntensity: 0.7 });
-        mat.onBeforeCompile = (sh) => { sh.fragmentShader = sh.fragmentShader.replace('#include <normal_fragment_begin>', 'vec3 normal = normalize( vNormal );\nvec3 geometryNormal = normal;'); };   // beide Seiten gleich hell
-        const m = new THREE.Mesh(g, mat); m.receiveShadow = false; scene.add(m);
-      };
-      const trees = [], bushes = [], tufts = [];
-      const free = (x, z) => Math.abs(z - ROAD_Z) > 7 || Math.abs(x) > 260;
-      for (let i = 0; i < 1500; i++) {
-        const a = rnd() * 6.283, r = 33 + Math.pow(rnd(), 1.3) * 300, x = Math.cos(a) * r * 1.05, z = Math.sin(a) * r;
-        if (Math.abs(x) < 31 && Math.abs(z) < 31) continue; if (!free(x, z)) continue;
-        const wood = U.fbm(x * 0.011 + 3, z * 0.011 + 9, 2);
-        if (wood < (r < 60 ? 0.5 : 0.44) && rnd() > 0.05) continue;                                   // Waldstücke und Lichtungen
-        const h = 10 + rnd() * 10, k = 0.34 + rnd() * 0.3; cross(trees, x, TR.H0(x, z) - 0.4, z, h * 0.95, h, 3, [k * (0.85 + rnd() * 0.2), k, k * 0.8]);
-      }
-      for (let i = 0; i < 90; i++) {
-        const a = rnd() * 6.283, r = 27 + rnd() * 60, x = Math.cos(a) * r, z = Math.sin(a) * r;
-        if ((Math.abs(x) < 25.5 && Math.abs(z) < 25.5) || !free(x, z)) continue;
-        const k = 0.4 + rnd() * 0.3; cross(bushes, x, TR.H0(x, z) - 0.1, z, 2.6 + rnd() * 2.4, 1.3 + rnd() * 1.2, 2, [k, k, k * 0.9]);
-      }
-      for (let i = 0; i < 2600; i++) {
-        const x = (rnd() - 0.5) * 110, z = (rnd() - 0.5) * 110, in1 = Math.abs(x) < HALF - 2.6 && Math.abs(z) < HALF - 2.6;
-        if (in1 || Math.abs(z - ROAD_Z) < 4.3) continue;
-        const k = 0.6 + rnd() * 0.4, s = 0.5 + rnd() * 0.9; cross(tufts, x, T.h(x, z) - 0.02, z, 0.9 * s, 0.42 * s, 2, [k, k, k * 0.85]);
-      }
-      veg(trees, Gf.tTree()); veg(bushes, Gf.tBush()); veg(tufts, Gf.tTuft());
-    }
 
     // ---------- Häuser, Rohbau und Turmdrehkran im Hintergrund ----------
     {
@@ -195,6 +166,8 @@
         const cm = new THREE.Mesh(U.merge(parts), lm); scene.add(cm);
         add([tin(U.box(3.2, 2.2, 2, x - 13, y + H - 0.3, z), 0x7d7d78), tin(U.box(1.6, 1.9, 1.5, x + 1.9, y + H - 1.2, z + 1.2), 0xe8e6df), tin(U.tube(x + 26, y + H, z, x + 26, y + H - 21, z, 0.03, 5), 0x222222), tin(U.box(0.5, 0.7, 0.5, x + 26, y + H - 21.3, z), 0xd8a51a), tin(U.box(5, 1.2, 5, x, y + 0.5, z), 0x8f8f8a)], Gf.mat.concrete, { crease: false }); }
     }
+
+    W.flora = BG.Flora.create(scene, T, { rnd, keep: [[62, 44, 9], [80, 30, 9], [58, 66, 9], [84, 58, 9], [-64, 50, 9], [-84, 38, 9], [-58, 72, 9], [30, 78, 9], [4, 84, 9], [-24, 80, 9], [52, -58, 14], [34, -66, 6]] });
 
     // darf der Bagger hier stehen? (Bauzaun und feste Gegenstände)
     W.blocked = function (x, z) {
