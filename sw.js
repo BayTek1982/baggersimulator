@@ -1,5 +1,5 @@
 /* Bagger-Simulator – Service Worker: erst Netz (immer aktuell), sonst Zwischenspeicher (offline spielbar) */
-const CACHE = 'bagger-v2';
+const CACHE = 'bagger-v2-k22';
 const ASSETS = ['./', 'index.html', 'manifest.json', 'icons/icon-192.png', 'icons/icon-512.png',
   'js/audio.js', 'js/fx.js', 'js/gfx.js', 'js/input.js', 'js/machine-model.js', 'js/machine.js', 'js/main.js', 'js/missions.js', 'js/post.js', 'js/terrain.js', 'js/truck.js', 'js/util.js', 'js/world.js',
   'https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js'];
